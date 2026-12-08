@@ -72,6 +72,10 @@
   body.touch #panel { top:104px; left:4px; right:4px; width:auto; max-height:calc(100% - 180px); overflow:auto; touch-action:pan-y; }
   body.touch #inv { grid-template-columns:repeat(6,1fr); }
   body.touch .it { width:100%; height:42px; }
+  .sb { flex:1; background:#2a1a10; border:1px solid var(--edge); color:#e8dcc0; padding:6px; font:inherit; font-size:12px; cursor:pointer; }
+  .slot[data-lock]:not([data-lock=""])::after { content:attr(data-lock); position:absolute; inset:auto 0 0 0; font-size:10px; text-align:center; background:#000c; color:#ff8855; }
+  #banner { position:absolute; top:70px; left:50%; transform:translateX(-50%); font-size:22px; color:#d8b45a; text-shadow:2px 2px 4px #000; letter-spacing:2px; transition:opacity 1s; opacity:0; pointer-events:none; white-space:nowrap; }
+  body:not(.touch) #btnAtk { display:none; }
   #btnChat, #btnSell { cursor:pointer; }
   body:not(.touch) #btnChat { display:none; }
 </style>
@@ -79,7 +83,7 @@
 <body>
 <div id="stage"><canvas id="game" width="480" height="270"></canvas></div>
 <div id="hud">
-  <div id="top"></div>
+  <div id="top"></div><div id="banner"></div>
   <div id="target"><div id="tname"></div><div class="b"><div id="thp"></div></div></div>
   <div class="help" id="help">좌클릭: 이동/공격/줍기 · 우클릭 또는 1~3: 스킬 · 4/5: 포션 · I: 인벤토리 · Enter: 채팅</div>
   <div id="log"></div>
@@ -92,8 +96,9 @@
     <div class="slot sel" data-s="1" title="파이어볼 (마나 6)">🔥<span class="key">1</span><div class="cdm"></div></div>
     <div class="slot" data-s="2" title="프로스트 노바 (마나 16)">❄️<span class="key">2</span><div class="cdm"></div></div>
     <div class="slot" data-s="3" title="회전 베기 (마나 9)">⚔️<span class="key">3</span><div class="cdm"></div></div>
-    <div class="slot" id="pHp" title="체력 포션">🧪<span class="key">4</span><span class="cnt"></span></div>
-    <div class="slot" id="pMp" title="마나 포션" style="filter:hue-rotate(200deg)">🧪<span class="key">5</span><span class="cnt"></span></div>
+    <div class="slot" id="pHp" title="체력 포션">🍷<span class="key">4</span><span class="cnt"></span></div>
+    <div class="slot" id="pMp" title="마나 포션">🧪<span class="key">5</span><span class="cnt"></span></div>
+    <div class="slot" id="btnAtk" title="가까운 적 공격">🗡️</div>
     <div class="slot" id="btnInv" title="인벤토리 (I)">🎒<span class="key">I</span></div>
     <div class="slot" id="btnChat" title="채팅">💬</div>
   </div>
@@ -102,6 +107,8 @@
     <div id="equip"></div>
     <h3>인벤토리</h3><div style="font-size:11px;color:#8a7a5a;margin:-2px 0 4px">클릭: 장착/사용 · 우클릭: 판매(마을)/버리기</div>
     <div id="inv"></div>
+    <div style="display:flex;gap:4px;margin-top:6px"><button id="btnBuyHp" class="sb">❤ 포션 25💰</button><button id="btnBuyMp" class="sb">💧 포션 25💰</button></div>
+    <div style="font-size:11px;color:#8a7a5a">포션 구매는 마을 안에서만 가능</div>
     <button id="btnSell" style="margin-top:6px;width:100%;background:#2a1a10;border:1px solid var(--edge);color:#e8dcc0;padding:6px;font:inherit;font-size:12px">판매/버리기 모드</button>
     <div id="stats"></div>
   </div>

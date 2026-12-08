@@ -26,7 +26,7 @@
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
   let touchMode = false, sellMode = false;
   let mouse = { x: VW / 2, y: VH / 2 }, hover = null, holding = false, lastMoveSent = 0, selSkill = 1, atkTarget = 0;
-  const SKCD = [0.45, 3, 1.6];
+  const SKCD = [0.45, 3, 1.6], SKLV = [1, 3, 5];
 
   const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   const S = (x, y) => [Math.round(VW / 2 + (x - y - cam.x + cam.y) * TW), Math.round(VH / 2 + (x + y - cam.x - cam.y) * TH)];
@@ -58,7 +58,7 @@
           const d = Math.hypot(x + .5 - town.x, y + .5 - town.y);
           zone[y * W + x] = d < town.r ? 0 : d < 20 ? 1 : d < 30 ? 2 : 3; variant[y * W + x] = Sprites.hash(x, y) % 3;
         }
-        buildMini(); localStorage.setItem('dpo-name', $('nameIn').value.trim()); $('login').style.display = 'none'; break;
+        if ($('btnAtk') && matchMedia('(pointer:coarse)').matches) addLog('화면을 탭해 이동·공격하고, 아래 버튼으로 스킬을 쓰세요.', '#aaddff'); buildMini(); localStorage.setItem('dpo-name', $('nameIn').value.trim()); $('login').style.display = 'none'; break;
       }
       case 's': onState(m); break;
       case 'inv': inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; renderPanel(); break;
@@ -112,6 +112,7 @@
     const mine = players.get(myId);
     $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명`;
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.querySelector('.cdm').style.height = Math.min(100, 100 * me.cd[i] / SKCD[i]) + '%'; el.classList.toggle('sel', selSkill === i + 1); });
+    document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.style.opacity = me.lvl >= SKLV[i] ? 1 : 0.35; el.dataset.lock = me.lvl >= SKLV[i] ? '' : 'Lv' + SKLV[i]; });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
     $('pMp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'mp').length;
     $('death').style.display = me.dead > 0 ? 'flex' : 'none'; $('deathT').textContent = '마을에서 부활까지 ' + me.dead + '초';
@@ -132,7 +133,7 @@
   function itemEl(it, onclick, oncontext) {
     const d = document.createElement('div'); d.className = 'it ' + (it ? it.rarity : 'empty');
     if (it) {
-      d.textContent = it.type === 'potion' ? '🧪' : ICON[it.slot]; if (it.type === 'potion' && it.kind === 'mp') d.style.filter = 'hue-rotate(200deg)';
+      d.textContent = it.type === 'potion' ? (it.kind === 'hp' ? '🍷' : '🧪') : ICON[it.slot];
       d.onclick = onclick; d.oncontextmenu = (e) => { e.preventDefault(); oncontext && oncontext(); };
       d.onmouseenter = () => { const t = tipFor(it); t.style.display = 'block'; };
       d.onmousemove = (e) => { const t = $('tip'); t.style.left = Math.min(innerWidth - 240, e.clientX + 14) + 'px'; t.style.top = Math.max(4, e.clientY - 10) + 'px'; };
@@ -163,6 +164,15 @@
     let best = null, bd = 12; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } }
     const mine = players.get(myId), f = mine && mine.f < 0 ? -1 : 1;
     send({ t: 'skill', n, x: best ? best.x : me.x + 3 * f, y: best ? best.y : me.y - 3 * f });
+  }
+  $('btnBuyHp').onclick = () => send({ t: 'buy', kind: 'hp' }); $('btnBuyMp').onclick = () => send({ t: 'buy', kind: 'mp' });
+  $('btnAtk').addEventListener('pointerdown', (e) => { e.preventDefault(); if (me.dead) return; let best = null, bd = 9; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } } if (best) { atkTarget = best.id; send({ t: 'attack', id: best.id }); } });
+  // zone banner
+  let curZone = -1;
+  function updateZone() {
+    const z = zone[Math.min(H - 1, Math.max(0, Math.floor(me.y))) * W + Math.min(W - 1, Math.max(0, Math.floor(me.x)))];
+    if (z === curZone) return; curZone = z;
+    const b = $('banner'); b.textContent = ['마을 · 모닥불 광장', '어둠의 숲', '메마른 황야', '잿빛 지옥 (위험!)'][z]; b.style.opacity = 1; clearTimeout(updateZone.t); updateZone.t = setTimeout(() => { b.style.opacity = 0; }, 2800);
   }
   $('btnChat').onclick = () => { const ci = $('chatin'); ci.style.display = ci.style.display === 'block' ? 'none' : 'block'; if (ci.style.display === 'block') ci.focus(); };
   $('btnSell').onclick = () => { sellMode = !sellMode; $('btnSell').style.background = sellMode ? '#6a2018' : ''; $('btnSell').textContent = sellMode ? '판매/버리기 모드 켜짐 (탭하면 판매)' : '판매/버리기 모드'; };
@@ -259,6 +269,7 @@
     const [fx0, fy0] = S(town.x, town.y);
     for (const d of drops) { const [sx, sy] = S(d.x, d.y); const img = Sprites.dropIcon(dropKind(d), d.r), bob = Math.sin(tNow * 3 + d.id) * 1; ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(sx, sy, 5, 2, 0, 0, 6.3); ctx.fill(); ctx.drawImage(img, sx - 7, sy - 12 + bob); if (d.r !== 'normal') { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(tNow * 5); ctx.fillStyle = RCOL[d.r]; ctx.fillRect(sx - 1, sy - 17 + bob, 2, 2); ctx.globalAlpha = 1; } }
     for (const m of monsters.values()) objs.push({ d: m.dx + m.dy, mon: m });
+    updateZone();
     for (const p of players.values()) objs.push({ d: p.dx + p.dy, pl: p });
     objs.push({ d: town.x + town.y + 0.2, fire: true });
     objs.sort((a, b) => a.d - b.d);
@@ -266,7 +277,7 @@
       if (o.t) { const img = o.t === 1 ? Sprites.tree[o.v] : Sprites.rock[o.v % 2]; ctx.drawImage(img, o.sx - img.width / 2, o.sy - img.height + 12); }
       else if (o.fire) drawFire(fx0, fy0);
       else if (o.mon) {
-        const m = o.mon, [sx, sy] = S(m.dx, m.dy), img = monImg(m); drawSprite(img, sx, sy, m.f < 0);
+        const m = o.mon, [sx, sy] = S(m.dx, m.dy), img = monImg(m); if (m.e) { ctx.fillStyle = `rgba(90,130,255,${0.35 + 0.2 * Math.sin(tNow * 5)})`; ctx.beginPath(); ctx.ellipse(sx, sy, img.width / 2.5, 5, 0, 0, 6.3); ctx.fill(); } drawSprite(img, sx, sy, m.f < 0);
         if (m.slow) { ctx.fillStyle = '#9fe0ff55'; ctx.fillRect(sx - 6, sy - img.height * 0.5, 12, 8); }
       } else if (o.pl) {
         const p = o.pl, [sx, sy] = S(p.dx, p.dy); if (p.dead) { ctx.globalAlpha = 0.4; }
@@ -277,6 +288,7 @@
     const pdt = Math.min(0.1, (performance.now() - projT) / 1000);
     for (const pr of projs) {
       const x = pr.x + pr.vx * pdt, y = pr.y + pr.vy * pdt, [sx, sy] = S(x, y);
+      if (pr.h) { ctx.fillStyle = '#d8d0b0'; ctx.fillRect(sx - 3, sy - 9, 6, 1); ctx.fillStyle = '#c33'; ctx.fillRect(sx + 2, sy - 10, 2, 3); continue; }
       ctx.fillStyle = '#ff7a1a'; ctx.fillRect(sx - 2, sy - 10, 4, 4); ctx.fillStyle = '#ffe9a0'; ctx.fillRect(sx - 1, sy - 9, 2, 2);
       if (Math.random() < 0.9) parts.push({ x, y, z: 8, vx: 0, vy: 0, vz: 6, t: 0, life: 0.3, col: Math.random() < .5 ? '#ff9a2a' : '#ffd25a', sz: 1 });
     }
@@ -300,14 +312,14 @@
     const glow = (x, y, r, a) => { const g = lctx.createRadialGradient(x, y, 4, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); lctx.fillStyle = g; lctx.fillRect(x - r, y - r, r * 2, r * 2); };
     const [px, py] = S(cam.x, cam.y); glow(px, py - 12, 190, 1);
     glow(fx0, fy0 - 6, 130 + Math.sin(tNow * 9) * 4, 0.95);
-    for (const pr of projs) { const [sx, sy] = S(pr.x, pr.y); glow(sx, sy - 10, 60, 0.9); }
+    for (const pr of projs) { if (pr.h) continue; const [sx, sy] = S(pr.x, pr.y); glow(sx, sy - 10, 60, 0.9); }
     for (const f of fx) if (f.k === 'nova' || f.k === 'lvl') { const [sx, sy] = S(f.x, f.y); glow(sx, sy - 10, 80, 0.7); }
     ctx.drawImage(light, 0, 0);
     // overlays: names, hp bars, damage text
     for (const m of monsters.values()) {
       const [sx, sy] = S(m.dx, m.dy), img = monImg(m), isH = hover && hover.mon === m;
-      if (m.hp < m.mh || isH || m.ty === 'boss') { hpBar(sx, sy - img.height - 4, m.hp / m.mh, m.ty === 'boss' ? 30 : 18); }
-      if (isH) text(m.n, sx, sy - img.height - 8, m.ty === 'boss' ? '#ffcf5a' : '#ffb0a0');
+      if (m.hp < m.mh || isH || m.ty === 'boss' || m.e) { hpBar(sx, sy - img.height - 4, m.hp / m.mh, m.ty === 'boss' ? 30 : 18); }
+      if (isH || m.e) text(m.n, sx, sy - img.height - 8, m.e ? '#7f9fff' : m.ty === 'boss' ? '#ffcf5a' : '#ffb0a0');
     }
     for (const p of players.values()) { const [sx, sy] = S(p.dx, p.dy); text(p.n, sx, sy - 36, p.id === myId ? '#ffd24a' : '#9fd0ff'); if (p.id !== myId) hpBar(sx, sy - 34 + 2, p.hp / p.mh, 18, '#3cc050'); }
     for (const d of drops) { const [sx, sy] = S(d.x, d.y); if (d.r !== 'normal' || (hover && hover.drop === d) || d.ty === 'potion') text(d.n, sx, sy - 18, RCOL[d.r] || '#fff', 7); }

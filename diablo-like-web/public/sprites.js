@@ -39,7 +39,7 @@ const Sprites = (() => {
       sword(g, bob, frame === 3, wc);
     }));
   }
-  function skeleton(frame, boss) {
+  function skeleton(frame, boss, archer) {
     const base = outline(mk(32, 32, (g) => {
       const bob = (frame === 1 || frame === 2) ? -1 : 0, lu = frame === 1 ? 2 : 0, ru = frame === 2 ? 2 : 0;
       const bone = '#d9d5c0', sh = '#9d9a88', dk = '#2a2724';
@@ -49,7 +49,8 @@ const Sprites = (() => {
       px(g, 10, 3 + bob, 7, 7, bone); px(g, 11, 9 + bob, 5, 2, sh);
       const eye = boss ? '#ff3b2a' : dk; px(g, 13, 5 + bob, 2, 2, eye); px(g, 11, 5 + bob, 2, 2, eye); px(g, 12, 8 + bob, 3, 1, dk);
       if (boss) { px(g, 10, 1 + bob, 7, 2, '#e0b020'); px(g, 10, 0 + bob, 1, 1, '#e0b020'); px(g, 13, 0 + bob, 1, 1, '#e0b020'); px(g, 16, 0 + bob, 1, 1, '#e0b020'); }
-      sword(g, bob, frame === 3, '#8a6a4a');
+      if (archer) { px(g, 9, 11 + bob, 9, 3, '#4a6a3a'); px(g, 9, 3 + bob, 7, 2, '#4a6a3a'); for (let i = 0; i < 12; i++) { const bx = 20 + Math.round(Math.sin(i / 11 * Math.PI) * 3); px(g, bx, 6 + bob + i, 1, 1, '#8a5a2a'); } px(g, 20, 6 + bob, 1, 12, '#d8d0b0'); if (frame === 3) px(g, 14, 12 + bob, 8, 1, '#c9ced6'); }
+      else sword(g, bob, frame === 3, '#8a6a4a');
     }));
     return boss ? outline(scale(base, 2)) : base;
   }
@@ -86,7 +87,7 @@ const Sprites = (() => {
     }));
   }
   const makeSet = (fn) => [0, 1, 2, 3].map((f) => fn(f));
-  const cache = { human: {}, skeleton: makeSet((f) => skeleton(f, false)), zombie: makeSet(zombie), fallen: makeSet(fallen), demon: makeSet(demon), boss: makeSet((f) => skeleton(f, true)) };
+  const cache = { human: {}, skeleton: makeSet((f) => skeleton(f, false)), archer: makeSet((f) => skeleton(f, false, true)), zombie: makeSet(zombie), fallen: makeSet(fallen), demon: makeSet(demon), boss: makeSet((f) => skeleton(f, true)) };
   function humanFrames(hue, w) { const k = hue + w; return cache.human[k] || (cache.human[k] = makeSet((f) => human(hue, w, f))); }
 
   // ---- terrain ----
