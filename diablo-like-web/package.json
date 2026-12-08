@@ -1,0 +1,10 @@
+{
+  "name": "diablo-like-web",
+  "version": "1.0.0",
+  "description": "Diablo-inspired 2D pixel-art isometric MMORPG (HTML5 Canvas + Node WebSocket)",
+  "main": "server/index.js",
+  "scripts": { "start": "node server/index.js", "test": "node server/smoke-test.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" },
+  "license": "MIT"
+}

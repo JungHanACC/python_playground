@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dark Pixel Online</title>
+<style>
+  :root { --gold:#d8b45a; --panel:#17110c; --edge:#5a4426; }
+  * { box-sizing: border-box; user-select: none; }
+  html, body { margin:0; height:100%; background:#050403; overflow:hidden; font-family:"Courier New", monospace; color:#e8dcc0; }
+  #stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  canvas#game { image-rendering: pixelated; image-rendering: crisp-edges; cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><path d='M2 2 L2 14 L5.5 11 L8 17 L10 16 L7.5 10.5 L12 10 Z' fill='%23d8b45a' stroke='black'/></svg>") 2 2, auto; }
+  #hud { position:fixed; inset:0; pointer-events:none; }
+  #hud > * { pointer-events:auto; }
+  .orb { position:absolute; bottom:8px; width:110px; height:110px; border-radius:50%; border:4px solid #3a2a16; background:#0a0605; overflow:hidden; box-shadow:0 0 12px #000, inset 0 0 14px #000; }
+  .orb .fill { position:absolute; left:0; right:0; bottom:0; height:100%; transition:height .12s; }
+  .orb span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:13px; text-shadow:1px 1px 2px #000; font-weight:bold; }
+  #hpOrb { left:calc(50% - 360px); } #hpOrb .fill { background:linear-gradient(#e03c3c,#6b0f0f); }
+  #mpOrb { right:calc(50% - 360px); } #mpOrb .fill { background:linear-gradient(#4a7ae8,#10206b); }
+  #bar { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); width:480px; height:70px; background:linear-gradient(#241a10,#120c07); border:3px solid var(--edge); display:flex; gap:6px; align-items:center; justify-content:center; padding:4px; }
+  .slot { position:relative; width:52px; height:52px; border:2px solid #6b5230; background:#0c0805; display:flex; align-items:center; justify-content:center; font-size:24px; cursor:pointer; overflow:hidden; }
+  .slot.sel { border-color:#ffd24a; box-shadow:0 0 8px #ffd24a; }
+  .slot .key { position:absolute; top:1px; left:3px; font-size:11px; color:#ffd24a; }
+  .slot .cdm { position:absolute; left:0; right:0; bottom:0; background:#000a; height:0; }
+  .slot .cnt { position:absolute; bottom:1px; right:3px; font-size:11px; }
+  #xp { position:absolute; bottom:80px; left:50%; transform:translateX(-50%); width:480px; height:7px; background:#0a0705; border:1px solid var(--edge); }
+  #xp div { height:100%; width:0; background:#caa13a; }
+  #top { position:absolute; top:6px; left:8px; font-size:14px; text-shadow:1px 1px 2px #000; }
+  #target { position:absolute; top:8px; left:50%; transform:translateX(-50%); width:300px; text-align:center; font-size:13px; text-shadow:1px 1px 2px #000; display:none; }
+  #target .b { height:10px; background:#220909; border:2px solid #5a1a1a; margin-top:2px; } #target .b div { height:100%; background:#c0302a; width:100%; }
+  #log { position:absolute; left:8px; bottom:130px; width:360px; font-size:13px; text-shadow:1px 1px 2px #000; pointer-events:none; }
+  #log div { opacity:.95; }
+  #chatbox { position:absolute; left:8px; bottom:8px; width:300px; }
+  #chatlog { height:96px; overflow:hidden; font-size:12px; background:#0008; padding:3px; display:flex; flex-direction:column; justify-content:flex-end; pointer-events:none; }
+  #chatin { width:100%; background:#0b0806; border:1px solid var(--edge); color:#e8dcc0; font:inherit; font-size:12px; padding:3px; display:none; user-select:text; }
+  #mini { position:absolute; top:8px; right:8px; border:3px solid var(--edge); background:#000a; image-rendering:pixelated; width:160px; height:160px; }
+  #panel { position:absolute; top:178px; right:8px; width:310px; background:var(--panel); border:3px solid var(--edge); padding:8px; display:none; font-size:13px; box-shadow:0 0 18px #000; }
+  #panel h3 { margin:0 0 6px; color:var(--gold); font-size:14px; border-bottom:1px solid var(--edge); padding-bottom:3px; }
+  #equip { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; margin-bottom:8px; }
+  #inv { display:grid; grid-template-columns:repeat(6,44px); gap:3px; }
+  .it { width:44px; height:44px; border:2px solid #4a3a22; background:#0c0805; display:flex; align-items:center; justify-content:center; font-size:22px; cursor:pointer; position:relative; }
+  .it.normal { border-color:#777; } .it.magic { border-color:#5a78ee; box-shadow:inset 0 0 6px #3550c0; } .it.rare { border-color:#e8c840; box-shadow:inset 0 0 8px #a08000; }
+  .it.empty { border-color:#2a2014; opacity:.5; font-size:10px; color:#6a5a3a; cursor:default; }
+  #stats { margin-top:6px; color:#c9b88a; line-height:1.5; }
+  #tip { position:fixed; pointer-events:none; background:#0d0905f2; border:2px solid var(--edge); padding:6px 8px; font-size:12px; line-height:1.45; display:none; z-index:50; max-width:230px; }
+  #death { position:fixed; inset:0; background:#4a0000aa; display:none; align-items:center; justify-content:center; flex-direction:column; font-size:34px; color:#ff5050; text-shadow:2px 2px 4px #000; pointer-events:none; }
+  #login { position:fixed; inset:0; background:radial-gradient(#2a1a0c,#050302); display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; z-index:100; }
+  #login h1 { font-size:46px; color:#c0392b; letter-spacing:3px; margin:0; text-shadow:0 0 18px #800, 3px 3px 0 #000; }
+  #login p { color:#a89870; margin:0; font-size:13px; text-align:center; line-height:1.7; }
+  #login input { background:#0b0806; border:2px solid var(--edge); color:var(--gold); padding:10px; font:inherit; font-size:18px; text-align:center; width:260px; user-select:text; }
+  #login button { background:#3a1410; border:2px solid #8a2a20; color:#ffd9a0; padding:10px 40px; font:inherit; font-size:18px; cursor:pointer; }
+  #login button:hover { background:#5a1c14; }
+  #err { color:#ff6a5a; min-height:18px; }
+  .help { position:absolute; left:50%; top:40px; transform:translateX(-50%); font-size:12px; color:#a89870; text-shadow:1px 1px 2px #000; text-align:center; pointer-events:none; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="game" width="480" height="270"></canvas></div>
+<div id="hud">
+  <div id="top"></div>
+  <div id="target"><div id="tname"></div><div class="b"><div id="thp"></div></div></div>
+  <div class="help" id="help">좌클릭: 이동/공격/줍기 · 우클릭 또는 1~3: 스킬 · 4/5: 포션 · I: 인벤토리 · Enter: 채팅</div>
+  <div id="log"></div>
+  <div id="chatbox"><div id="chatlog"></div><input id="chatin" maxlength="120" placeholder="채팅 입력 후 Enter"></div>
+  <canvas id="mini" width="80" height="80"></canvas>
+  <div class="orb" id="hpOrb"><div class="fill" id="hpFill"></div><span id="hpTxt"></span></div>
+  <div class="orb" id="mpOrb"><div class="fill" id="mpFill"></div><span id="mpTxt"></span></div>
+  <div id="xp"><div id="xpFill"></div></div>
+  <div id="bar">
+    <div class="slot sel" data-s="1" title="파이어볼 (마나 6)">🔥<span class="key">1</span><div class="cdm"></div></div>
+    <div class="slot" data-s="2" title="프로스트 노바 (마나 16)">❄️<span class="key">2</span><div class="cdm"></div></div>
+    <div class="slot" data-s="3" title="회전 베기 (마나 9)">⚔️<span class="key">3</span><div class="cdm"></div></div>
+    <div class="slot" id="pHp" title="체력 포션">🧪<span class="key">4</span><span class="cnt"></span></div>
+    <div class="slot" id="pMp" title="마나 포션" style="filter:hue-rotate(200deg)">🧪<span class="key">5</span><span class="cnt"></span></div>
+    <div class="slot" id="btnInv" title="인벤토리 (I)">🎒<span class="key">I</span></div>
+  </div>
+  <div id="panel">
+    <h3>장비 <span style="float:right;color:#ffd24a" id="gold"></span></h3>
+    <div id="equip"></div>
+    <h3>인벤토리</h3><div style="font-size:11px;color:#8a7a5a;margin:-2px 0 4px">클릭: 장착/사용 · 우클릭: 판매(마을)/버리기</div>
+    <div id="inv"></div>
+    <div id="stats"></div>
+  </div>
+</div>
+<div id="tip"></div>
+<div id="death"><div>당신은 죽었습니다</div><div style="font-size:18px" id="deathT"></div></div>
+<div id="login">
+  <h1>DARK PIXEL ONLINE</h1>
+  <p>도트 감성 쿼터뷰 핵앤슬래시 MMORPG<br>이름을 입력하면 같은 이름으로 다시 접속해 캐릭터를 이어갑니다.</p>
+  <input id="nameIn" maxlength="14" placeholder="영웅의 이름" autofocus>
+  <button id="go">입장</button>
+  <div id="err"></div>
+</div>
+<script src="sprites.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

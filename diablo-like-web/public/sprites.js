@@ -1,0 +1,136 @@
+'use strict';
+// Procedurally generated pixel-art sprites (no external image assets).
+const Sprites = (() => {
+  const OUT = '#0b0806';
+  function mk(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; draw(g, w, h); return c; }
+  const px = (g, x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  function outline(src, col = OUT) {
+    const w = src.width, h = src.height, sg = src.getContext('2d'), d = sg.getImageData(0, 0, w, h).data;
+    const o = sg.createImageData(w, h), od = o.data;
+    const a = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? 0 : d[(y * w + x) * 4 + 3];
+    const r = parseInt(col.slice(1, 3), 16), g2 = parseInt(col.slice(3, 5), 16), b = parseInt(col.slice(5, 7), 16);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i + 3] > 0) { od[i] = d[i]; od[i + 1] = d[i + 1]; od[i + 2] = d[i + 2]; od[i + 3] = 255; }
+      else if (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1)) { od[i] = r; od[i + 1] = g2; od[i + 2] = b; od[i + 3] = 255; }
+    }
+    sg.putImageData(o, 0, 0); return src;
+  }
+  function scale(src, k) { return mk(src.width * k, src.height * k, (g, w, h) => g.drawImage(src, 0, 0, w, h)); }
+  function hsl(h, s, l) { return `hsl(${h},${s}%,${l}%)`; }
+  const sword = (g, bob, atk, col = '#c9ced6') => {
+    if (atk) { for (let i = 0; i < 9; i++) px(g, 19 + i, 6 + bob + i, 2, 2, col); px(g, 18, 5 + bob, 3, 2, '#6b4a2a'); }
+    else { px(g, 20, 5 + bob, 2, 11, col); px(g, 19, 15 + bob, 4, 2, '#6b4a2a'); }
+  };
+
+  // ---- characters (face right; drawn flipped for left). frame: 0 idle, 1/2 walk, 3 attack ----
+  function human(hue, wrare, frame) {
+    return outline(mk(32, 32, (g) => {
+      const bob = (frame === 1 || frame === 2) ? -1 : 0, lu = frame === 1 ? 2 : 0, ru = frame === 2 ? 2 : 0;
+      const tunic = hsl(hue, 45, 38), cape = hsl(hue, 55, 24);
+      px(g, 6, 11 + bob, 3, 11, cape);
+      px(g, 9, 21, 3, 9 - lu, '#3b3550'); px(g, 9, 28 - lu, 3, 2, '#2a1c12');
+      px(g, 13, 21, 3, 9 - ru, '#4a4465'); px(g, 13, 28 - ru, 3, 2, '#2a1c12');
+      px(g, 8, 11 + bob, 10, 10, tunic); px(g, 8, 18 + bob, 10, 1, '#2b1d10'); px(g, 12, 12 + bob, 2, 6, hsl(hue, 45, 48));
+      px(g, 7, 12 + bob, 2, 7, hsl(hue, 40, 30)); px(g, 18, 12 + bob, 2, 7, hsl(hue, 40, 34)); px(g, 18, 18 + bob, 2, 2, '#e0b48a');
+      px(g, 10, 4 + bob, 7, 7, '#e0b48a'); px(g, 10, 3 + bob, 7, 3, '#5a3a22'); px(g, 9, 4 + bob, 1, 5, '#5a3a22'); px(g, 15, 7 + bob, 1, 1, '#1a1a1a');
+      px(g, 10, 2 + bob, 7, 2, '#8a8f99'); // simple helm band
+      const wc = wrare === 'rare' ? '#ffe9a0' : wrare === 'magic' ? '#9fb4ff' : '#c9ced6';
+      sword(g, bob, frame === 3, wc);
+    }));
+  }
+  function skeleton(frame, boss) {
+    const base = outline(mk(32, 32, (g) => {
+      const bob = (frame === 1 || frame === 2) ? -1 : 0, lu = frame === 1 ? 2 : 0, ru = frame === 2 ? 2 : 0;
+      const bone = '#d9d5c0', sh = '#9d9a88', dk = '#2a2724';
+      px(g, 10, 21, 2, 9 - lu, bone); px(g, 14, 21, 2, 9 - ru, bone); px(g, 9, 29 - lu, 4, 1, sh); px(g, 13, 29 - ru, 4, 1, sh);
+      px(g, 9, 11 + bob, 9, 9, sh); for (let i = 0; i < 4; i++) px(g, 9, 12 + bob + i * 2, 9, 1, bone); px(g, 13, 11 + bob, 1, 10, bone);
+      px(g, 8, 12 + bob, 1, 8, bone); px(g, 18, 12 + bob, 1, 8, bone);
+      px(g, 10, 3 + bob, 7, 7, bone); px(g, 11, 9 + bob, 5, 2, sh);
+      const eye = boss ? '#ff3b2a' : dk; px(g, 13, 5 + bob, 2, 2, eye); px(g, 11, 5 + bob, 2, 2, eye); px(g, 12, 8 + bob, 3, 1, dk);
+      if (boss) { px(g, 10, 1 + bob, 7, 2, '#e0b020'); px(g, 10, 0 + bob, 1, 1, '#e0b020'); px(g, 13, 0 + bob, 1, 1, '#e0b020'); px(g, 16, 0 + bob, 1, 1, '#e0b020'); }
+      sword(g, bob, frame === 3, '#8a6a4a');
+    }));
+    return boss ? outline(scale(base, 2)) : base;
+  }
+  function zombie(frame) {
+    return outline(mk(32, 32, (g) => {
+      const bob = (frame === 1 || frame === 2) ? -1 : 0, lu = frame === 1 ? 2 : 0, ru = frame === 2 ? 2 : 0;
+      px(g, 9, 21, 3, 9 - lu, '#4a4a3a'); px(g, 14, 21, 3, 9 - ru, '#3d3d30');
+      px(g, 8, 11 + bob, 10, 11, '#59623f'); px(g, 8, 17 + bob, 10, 3, '#3b3b2c'); px(g, 10, 13 + bob, 2, 2, '#7a2a2a');
+      px(g, 12, 3 + bob, 8, 8, '#7e9a5a'); px(g, 17, 6 + bob, 2, 2, '#ffe05a'); px(g, 15, 9 + bob, 4, 1, '#3a2a2a');
+      px(g, 18, 12 + bob + (frame === 3 ? -2 : 0), 9, 3, '#7e9a5a'); px(g, 7, 13 + bob, 2, 6, '#6d8a4c');
+    }));
+  }
+  function fallen(frame) {
+    return outline(mk(24, 26, (g) => {
+      const bob = (frame === 1 || frame === 2) ? -1 : 0, lu = frame === 1 ? 2 : 0, ru = frame === 2 ? 2 : 0;
+      px(g, 7, 17, 2, 8 - lu, '#7c2a1e'); px(g, 11, 17, 2, 8 - ru, '#7c2a1e');
+      px(g, 6, 9 + bob, 8, 9, '#b23a28'); px(g, 5, 10 + bob, 1, 6, '#8e2a1c'); px(g, 14, 10 + bob, 2, 6, '#8e2a1c');
+      px(g, 7, 3 + bob, 7, 6, '#c24a34'); px(g, 7, 1 + bob, 1, 3, '#e8d9b0'); px(g, 13, 1 + bob, 1, 3, '#e8d9b0');
+      px(g, 11, 5 + bob, 2, 2, '#ffe14a'); px(g, 8, 5 + bob, 2, 2, '#ffe14a');
+      if (frame === 3) { for (let i = 0; i < 6; i++) px(g, 15 + i, 8 + bob + i, 1, 2, '#c9ced6'); } else px(g, 17, 6 + bob, 1, 8, '#c9ced6');
+    }));
+  }
+  function demon(frame) {
+    return outline(mk(44, 46, (g) => {
+      const bob = (frame === 1 || frame === 2) ? -1 : 0, lu = frame === 1 ? 3 : 0, ru = frame === 2 ? 3 : 0;
+      for (let i = 0; i < 12; i++) { px(g, 4 + i, 8 + bob + i, 3, 2, '#3a0e12'); px(g, 33 - i * 0 + 0, 0, 0, 0, '#000'); }
+      px(g, 4, 6 + bob, 4, 14, '#4a1216');
+      px(g, 13, 28, 5, 16 - lu, '#5a1414'); px(g, 21, 28, 5, 16 - ru, '#4a1010'); px(g, 12, 42 - lu, 7, 3, '#1c0a0a'); px(g, 20, 42 - ru, 7, 3, '#1c0a0a');
+      px(g, 10, 14 + bob, 18, 16, '#8a1f1f'); px(g, 12, 16 + bob, 14, 3, '#b8302a'); px(g, 12, 21 + bob, 14, 3, '#a02828'); px(g, 18, 14 + bob, 2, 15, '#6a1414');
+      px(g, 7, 15 + bob, 4, 12, '#7a1818'); px(g, 28, 15 + bob, 5, 12, '#7a1818'); px(g, 30, 26 + bob, 6, 3, '#e8d9b0');
+      px(g, 14, 4 + bob, 12, 11, '#a62424'); px(g, 12, 0 + bob, 3, 7, '#e8d9b0'); px(g, 25, 0 + bob, 3, 7, '#e8d9b0'); px(g, 15, 1 + bob, 1, 3, '#e8d9b0'); px(g, 24, 1 + bob, 1, 3, '#e8d9b0');
+      px(g, 22, 8 + bob, 3, 3, '#ffd23a'); px(g, 16, 8 + bob, 3, 3, '#ffd23a'); px(g, 17, 12 + bob, 7, 2, '#2a0808');
+      if (frame === 3) px(g, 32, 10 + bob, 10, 4, '#e8d9b0');
+    }));
+  }
+  const makeSet = (fn) => [0, 1, 2, 3].map((f) => fn(f));
+  const cache = { human: {}, skeleton: makeSet((f) => skeleton(f, false)), zombie: makeSet(zombie), fallen: makeSet(fallen), demon: makeSet(demon), boss: makeSet((f) => skeleton(f, true)) };
+  function humanFrames(hue, w) { const k = hue + w; return cache.human[k] || (cache.human[k] = makeSet((f) => human(hue, w, f))); }
+
+  // ---- terrain ----
+  function hash(x, y) { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0); }
+  function diamond(base, speck, variantSeed, brick) {
+    return mk(32, 16, (g) => {
+      for (let y = 0; y < 16; y++) {
+        const hw = y < 8 ? (y + 1) * 2 : (16 - y) * 2;
+        for (let x = 16 - hw; x < 16 + hw; x++) {
+          const hh = hash(x + variantSeed * 31, y + variantSeed * 17);
+          let col = base[hh % base.length];
+          if (hh % 11 === 0) col = speck;
+          if (brick && ((y + (x >> 3)) % 4 === 0 || x % 8 === 0 && y % 4 === 1)) col = brick;
+          px(g, x, y, 1, 1, col);
+        }
+      }
+    });
+  }
+  const ground = {
+    town: [0, 1, 2].map((v) => diamond(['#6d665a', '#736c60', '#686154'], '#8a8272', v, '#4f493f')),
+    grass: [0, 1, 2].map((v) => diamond(['#26391f', '#2b4022', '#223319'], '#3d5a2c', v)),
+    dirt: [0, 1, 2].map((v) => diamond(['#4a3a28', '#51402c', '#443523'], '#6a5338', v)),
+    ash: [0, 1, 2].map((v) => diamond(['#3a2a2c', '#40302f', '#33262a'], '#6a2a22', v)),
+  };
+  const tree = [0, 1, 2].map((v) => outline(mk(36, 48, (g) => {
+    px(g, 16, 30, 4, 16, '#3a2415'); px(g, 15, 42, 6, 3, '#2a190e');
+    const cols = ['#173018', '#1d3a1c', '#23471f'];
+    for (let i = 0; i < 40; i++) { const hh = hash(i, v + 5), cx = 6 + (hh % 24), cy = 4 + ((hh >> 5) % 28), r = 3 + ((hh >> 9) % 4); px(g, cx - r / 2, cy - r / 2, r, r, cols[(hh >> 12) % 3]); }
+    px(g, 12, 14, 8, 8, '#1d3a1c');
+  })));
+  const rock = [0, 1].map((v) => outline(mk(36, 30, (g) => {
+    const cols = ['#4b4a50', '#5a5960', '#3d3c42'];
+    for (let y = 8; y < 28; y++) { const hw = 14 - Math.abs(y - 18) * 0.5 - (y < 12 ? 6 - (y - 8) * 1.5 : 0); for (let x = 18 - hw; x < 18 + hw; x++) px(g, x, y, 1, 1, cols[hash(x + v * 9, y) % 3]); }
+    px(g, 10, 12, 8, 2, '#76757e');
+  })));
+  const dropIcons = {};
+  function dropIcon(kind, rarity) {
+    const k = kind + rarity; if (dropIcons[k]) return dropIcons[k];
+    const col = rarity === 'rare' ? '#ffe066' : rarity === 'magic' ? '#6f8fff' : '#cfcfcf';
+    return dropIcons[k] = outline(mk(14, 14, (g) => {
+      if (kind === 'gold') { px(g, 3, 8, 8, 3, '#b8860b'); px(g, 4, 6, 6, 3, '#ffd24a'); px(g, 5, 4, 4, 3, '#ffe88a'); }
+      else if (kind === 'potion-hp' || kind === 'potion-mp') { const c = kind === 'potion-hp' ? '#d83a3a' : '#3a6ad8'; px(g, 5, 2, 4, 3, '#8a6a4a'); px(g, 3, 5, 8, 7, c); px(g, 4, 6, 2, 3, '#ffffff66'); }
+      else { px(g, 2, 4, 10, 8, col); px(g, 3, 5, 8, 6, '#00000044'); px(g, 4, 5, 3, 2, '#ffffffaa'); }
+    }));
+  }
+  return { mk, px, outline, humanFrames, mon: cache, ground, tree, rock, dropIcon, hash };
+})();
