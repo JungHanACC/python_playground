@@ -111,9 +111,9 @@ const BASES = {
 const PREFIX = [['Sturdy', { def: 1.4 }], ['Sharp', { dmg: 1.4 }], ['Vital', { hp: 1 }], ['Arcane', { mp: 1 }], ['Fierce', { dmg: 0.8, hp: 0.5 }], ['Warded', { def: 0.8, mp: 0.5 }]];
 const SUFFIX = [['of the Bear', { hp: 1.2 }], ['of Flame', { dmg: 1.2 }], ['of the Sage', { mp: 1.2 }], ['of Stone', { def: 1.2 }], ['of Doom', { dmg: 1, hp: 0.6 }]];
 const RARE_NAMES = ['Doom Edge', 'Soul Reaver', 'Grim Visage', 'Dusk Bastion', 'Night Stride', 'Blood Oath', 'Ash Song', 'Wraith Bane'];
-function genItem(ilvl, forceRare) {
+function genItem(ilvl, forceRare, minMagic) {
   const slot = pick(SLOTS), roll = rnd();
-  const rarity = forceRare || roll > 0.95 ? 'rare' : roll > 0.7 ? 'magic' : 'normal';
+  const rarity = forceRare || roll > 0.95 ? 'rare' : (roll > 0.7 || minMagic) ? 'magic' : 'normal';
   const bi = Math.min(BASES[slot].length - 1, Math.floor((ilvl - 1) / 3) + (rnd() < 0.4 ? 1 : 0));
   const base = BASES[slot][clamp(bi, 0, BASES[slot].length - 1)];
   const it = { id: uid(), type: 'gear', slot, rarity, ilvl, name: base, dmg: 0, def: 0, hp: 0, mp: 0 };
@@ -132,9 +132,10 @@ function genPotion(ilvl) { const hp = rnd() < 0.6; return { id: uid(), type: 'po
 
 // ---------- monsters ----------
 const MDEF = {
-  skeleton: { name: 'Skeleton', hp: 22, dmg: 4, spd: 2.6, xp: 8, cd: 1.2 },
+  skeleton: { name: 'Skeleton', hp: 22, dmg: 3.4, spd: 2.6, xp: 8, cd: 1.2 },
   zombie: { name: 'Zombie', hp: 38, dmg: 5, spd: 1.7, xp: 10, cd: 1.4 },
   fallen: { name: 'Fallen One', hp: 16, dmg: 3, spd: 3.6, xp: 7, cd: 0.9 },
+  archer: { name: 'Bone Archer', hp: 18, dmg: 5, spd: 2.2, xp: 12, cd: 1.8, ranged: true },
   demon: { name: 'Blood Demon', hp: 75, dmg: 11, spd: 2.8, xp: 24, cd: 1.1 },
   boss: { name: 'Bone Lord', hp: 700, dmg: 24, spd: 2.5, xp: 450, cd: 1.0 },
 };
@@ -149,11 +150,13 @@ function spawnMonster(spot, forceType) {
   let type = forceType;
   if (!type) {
     const r = rnd();
-    type = d < 20 ? (r < 0.6 ? 'skeleton' : r < 0.9 ? 'zombie' : 'fallen') : d < 30 ? (r < 0.4 ? 'zombie' : r < 0.8 ? 'fallen' : 'skeleton') : (r < 0.55 ? 'demon' : r < 0.8 ? 'fallen' : 'zombie');
+    type = d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.5 ? 'demon' : r < 0.7 ? 'archer' : r < 0.85 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
-  const lvl = type === 'boss' ? 14 : clamp(1 + Math.floor((d - TOWN_R) / 4), 1, 12);
+  const lvl = type === 'boss' ? 14 : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
+  m.ranged = !!def.ranged; m.elite = type !== 'boss' && rnd() < 0.08;
+  if (m.elite) { m.name = '챔피언 ' + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3; }
   m.hp = m.maxhp; monsters.set(m.id, m); return m;
 }
 (function populate() {
@@ -166,12 +169,12 @@ function spawnMonster(spot, forceType) {
 // ---------- players ----------
 const xpNext = (l) => Math.floor(40 * Math.pow(l, 1.6));
 function recalc(p) {
-  let dmg = 3 + p.level * 1.5, def = 0, hp = 50 + p.level * 12, mp = 30 + p.level * 5;
+  let dmg = 4 + p.level * 1.8, def = 1 + p.level, hp = 80 + p.level * 14, mp = 30 + p.level * 5;
   for (const s of SLOTS) { const it = p.equip[s]; if (it) { dmg += it.dmg; def += it.def; hp += it.hp; mp += it.mp; } }
   p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp;
   p.hp = Math.min(p.hp, hp); p.mp = Math.min(p.mp, mp);
 }
-const SKILLS = { 1: { mana: 6, cd: 0.45 }, 2: { mana: 16, cd: 3 }, 3: { mana: 9, cd: 1.6 } };
+const SKILLS = { 1: { mana: 6, cd: 0.45, lvl: 1 }, 2: { mana: 16, cd: 3, lvl: 3 }, 3: { mana: 9, cd: 1.6, lvl: 5 } };
 let saves = {};
 try { saves = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); } catch (e) { saves = {}; }
 let saveTimer = null;
@@ -180,7 +183,7 @@ function savePlayer(p) { saves[p.name] = { level: p.level, xp: p.xp, gold: p.gol
 
 function createPlayer(ws, name) {
   const s = saves[name];
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : [genPotion(1), genPotion(1)], equip: s ? s.equip : {}, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : [genPotion(1), genPotion(1), genPotion(1), genPotion(1)], equip: s ? s.equip : {}, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
@@ -219,9 +222,9 @@ function killMonster(m, p) {
   const boss = m.type === 'boss';
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
   addDrop(m.x, m.y, { id: uid(), type: 'gold', amt: gold, name: gold + ' 골드', rarity: 'normal' });
-  const n = boss ? 4 : (rnd() < 0.28 ? 1 : 0);
-  for (let i = 0; i < n; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), boss));
-  if (rnd() < 0.14) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
+  const n = boss ? 4 : m.elite ? 2 : (rnd() < 0.28 ? 1 : 0);
+  for (let i = 0; i < n; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), boss, m.elite));
+  if (rnd() < 0.2) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
   setTimeout(() => { const s = boss ? m.home : pick(reachable); spawnMonster(s, boss ? 'boss' : undefined); }, boss ? 120000 : 18000);
 }
@@ -232,7 +235,9 @@ function addDrop(x, y, item) {
 
 // ---------- skills ----------
 function castSkill(p, n, tx, ty) {
-  const sk = SKILLS[n]; if (!sk || p.dead || p.skillCd[n] > 0 || p.mp < sk.mana) return;
+  const sk = SKILLS[n]; if (!sk || p.dead) return;
+  if (p.level < sk.lvl) return log(p, `이 스킬은 Lv.${sk.lvl}에 사용할 수 있습니다.`, '#ff8855');
+  if (p.skillCd[n] > 0 || p.mp < sk.mana) return;
   let dx = tx - p.x, dy = ty - p.y; const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
   p.mp -= sk.mana; p.skillCd[n] = sk.cd; p.atk = 0.3; p.face = (dx - dy) >= 0 ? 1 : -1;
   if (n === 1) { projectiles.push({ id: uid(), x: p.x + dx * .6, y: p.y + dy * .6, vx: dx * 13, vy: dy * 13, life: 1.1, owner: p.id, dmg: Math.round(p.dmg * 1.8 + p.level * 2) }); }
@@ -257,7 +262,8 @@ function stepPlayer(p) {
   p.atkCd -= DT; p.atk = Math.max(0, p.atk - DT); p.repath -= DT;
   for (const k in p.skillCd) p.skillCd[k] -= DT;
   p.regen += DT;
-  if (p.regen >= 1) { p.regen = 0; const f = inTown(p) ? 0.12 : 0.01; p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * f)); p.mp = Math.min(p.maxmp, p.mp + Math.ceil(p.maxmp * (inTown(p) ? 0.12 : 0.025))); }
+  if (p.regen >= 1) { p.regen = 0; const f = inTown(p) ? 0.12 : 0.015; p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * f)); p.mp = Math.min(p.maxmp, p.mp + Math.ceil(p.maxmp * (inTown(p) ? 0.12 : 0.05))); }
+  for (const d of drops.values()) if (d.item.type === 'gold' && Math.abs(d.x - p.x) < 1.3 && Math.abs(d.y - p.y) < 1.3) pickUp(p, d);
   const o = p.order; p.moving = false;
   let goal = null, reach = 0.2;
   if (o) {
@@ -302,7 +308,10 @@ function stepMonster(m) {
   const spd = m.spd * (m.slow > 0 ? 0.4 : 1) * DT;
   if (tgt) {
     const d = dist(tgt, m); m.face = (tgt.x - tgt.y) - (m.x - m.y) >= 0 ? 1 : -1;
-    if (d <= 1.3) { if (m.cd <= 0) { m.cd = m.acd * (m.slow > 0 ? 1.5 : 1); m.atk = 0.3; hurtPlayer(tgt, m.dmg, m); } }
+    if (m.ranged && d < 8 && d > 3.5 && !solid(m.x, m.y)) {
+      if (m.cd <= 0) { m.cd = m.acd; m.atk = 0.3; const dx = (tgt.x - m.x) / d, dy = (tgt.y - m.y) / d; projectiles.push({ id: uid(), x: m.x + dx * .5, y: m.y + dy * .5, vx: dx * 9, vy: dy * 9, life: 1.2, hostile: true, mon: m, dmg: m.dmg }); }
+    } else if (m.ranged && d <= 3.5) { const dx = (m.x - tgt.x) / d, dy = (m.y - tgt.y) / d; moveEnt(m, m.x + dx * spd, m.y + dy * spd); if (m.cd <= 0 && d < 2) { m.cd = m.acd; m.atk = 0.3; hurtPlayer(tgt, m.dmg, m); } }
+    else if (d <= 1.3) { if (m.cd <= 0) { m.cd = m.acd * (m.slow > 0 ? 1.5 : 1); m.atk = 0.3; hurtPlayer(tgt, m.dmg, m); } }
     else {
       if (d < 3 || !m.path || m.repath <= 0) { // direct chase when close, A* otherwise
         if (d < 3 && !solid(m.x + (tgt.x - m.x) / d * .8, m.y + (tgt.y - m.y) / d * .8)) m.path = null;
@@ -327,6 +336,10 @@ function stepProjectiles() {
     for (let s = 0; s < steps && !dead; s++) {
       pr.x += pr.vx * DT / steps; pr.y += pr.vy * DT / steps;
       if (solid(pr.x, pr.y)) { dead = true; events.push({ t: 'boom', x: pr.x, y: pr.y }); break; }
+      if (pr.hostile) {
+        for (const q of players.values()) if (!q.dead && Math.hypot(q.x - pr.x, q.y - pr.y) < 0.6) { hurtPlayer(q, pr.dmg, pr.mon); dead = true; break; }
+        continue;
+      }
       for (const m of monsters.values()) {
         if (Math.hypot(m.x - pr.x, m.y - pr.y) < 0.7) {
           const owner = players.get(pr.owner);
@@ -357,9 +370,9 @@ setInterval(() => {
       p: [], m: [], d: [], pr: [], ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '' });
-    for (const m of monsters.values()) if (near(m)) st.m.push({ id: m.id, ty: m.type, n: m.name, l: m.lvl, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, mh: m.maxhp, f: m.face, a: m.atk > 0 ? 1 : 0, sl: m.slow > 0 ? 1 : 0, aggro: m.target ? 1 : 0 });
+    for (const m of monsters.values()) if (near(m)) st.m.push({ id: m.id, ty: m.type, n: m.name, l: m.lvl, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, mh: m.maxhp, f: m.face, a: m.atk > 0 ? 1 : 0, sl: m.slow > 0 ? 1 : 0, aggro: m.target ? 1 : 0, e: m.elite ? 1 : 0 });
     for (const d of drops.values()) if (near(d)) st.d.push({ id: d.id, x: +d.x.toFixed(2), y: +d.y.toFixed(2), n: d.item.name, r: d.item.rarity, ty: d.item.type, sl: d.item.slot || d.item.kind || '' });
-    for (const pr of projectiles) if (near(pr)) st.pr.push({ x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), vx: pr.vx, vy: pr.vy });
+    for (const pr of projectiles) if (near(pr)) st.pr.push({ x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), vx: pr.vx, vy: pr.vy, h: pr.hostile ? 1 : 0 });
     send(p, st);
     if (p.dirty) { p.dirty = false; sendInv(p); }
   }
@@ -422,6 +435,8 @@ wss.on('connection', (ws) => {
       }
       case 'drop': { const it = p.inv[msg.idx | 0]; if (it) { p.inv.splice(msg.idx | 0, 1); addDrop(p.x, p.y, it); p.dirty = true; } break; }
       case 'sell': { const it = p.inv[msg.idx | 0]; if (it && inTown(p)) { const v = it.type === 'potion' ? 5 : Math.max(1, Math.round(it.ilvl * 4 * (it.rarity === 'rare' ? 5 : it.rarity === 'magic' ? 2 : 1))); p.inv.splice(msg.idx | 0, 1); p.gold += v; log(p, `${it.name} 판매 (+${v} 골드)`, '#ffd24a'); p.dirty = true; savePlayer(p); } else if (it) log(p, '마을 안에서만 판매할 수 있습니다.', '#ff8855'); break; }
+      case 'buy': { if (!inTown(p)) { log(p, '마을 안에서만 구매할 수 있습니다.', '#ff8855'); break; } const cost = 25; if (p.gold < cost) { log(p, '골드가 부족합니다.', '#ff8855'); break; } if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); break; }
+        p.gold -= cost; const pot = genPotion(p.level); pot.kind = msg.kind === 'mp' ? 'mp' : 'hp'; pot.name = pot.kind === 'hp' ? 'Healing Potion' : 'Mana Potion'; pot.amt = 40 + p.level * 12; p.inv.push(pot); p.dirty = true; savePlayer(p); break; }
       case 'chat': { const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text); break; }
     }
   });
