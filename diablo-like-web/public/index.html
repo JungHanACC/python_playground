@@ -64,6 +64,7 @@
   body.touch #bar { left:84px; right:84px; width:auto; transform:none; height:52px; bottom:4px; gap:3px; padding:2px; }
   body.touch .slot { width:42px; height:42px; font-size:20px; flex:1 1 0; min-width:0; }
   body.touch #sk { position:fixed; right:6px; bottom:90px; display:flex; flex-direction:column; gap:8px; z-index:5; }
+  @media (max-height:520px) { body.touch #sk { display:grid; grid-template-columns:repeat(2,54px); bottom:84px; } }
   body.touch #banner { top:150px; font-size:16px; }
   body.panelopen #sk { display:none !important; }
   body.touch #sk .slot { width:54px; height:54px; flex:none; font-size:26px; background:#0c0805ee; }
@@ -106,6 +107,7 @@
     <div class="slot sel" data-s="1" title="파이어볼 (마나 6)">🔥<span class="key">1</span><div class="cdm"></div></div>
     <div class="slot" data-s="2" title="프로스트 노바 (마나 16)">❄️<span class="key">2</span><div class="cdm"></div></div>
     <div class="slot" data-s="3" title="회전 베기 (마나 9)">⚔️<span class="key">3</span><div class="cdm"></div></div>
+    <div class="slot" data-s="4" title="순간이동 (마나 12) 키 6">✨<span class="key">6</span><div class="cdm"></div></div>
     <div class="slot" id="btnAtk" title="가까운 적 공격">🗡️</div>
     </div>
     <div class="slot" id="pHp" title="체력 포션">🍷<span class="key">4</span><span class="cnt"></span></div>

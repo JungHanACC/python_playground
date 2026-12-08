@@ -20,6 +20,9 @@ const Snd = (() => {
     else if (e.t === 'boom' && ok('boom')) { noise(0.15, 0.1, 900); tone(120, 0.15, 'sawtooth', 0.06, -60); }
     else if (e.t === 'die' && ok('die')) { tone(260, 0.3, 'sawtooth', 0.06, -200); noise(0.2, 0.08, 500); }
     else if (e.t === 'lvl') { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.08, 0, i * 0.1)); }
+    else if (e.t === 'blink' && ok('blink')) tone(300, 0.2, 'sine', 0.07, 900);
+    else if (e.t === 'warn') { tone(110, 0.5, 'sawtooth', 0.05, 40); }
+    else if (e.t === 'slam') { noise(0.4, 0.2, 400); tone(70, 0.4, 'sine', 0.12, -30); }
     else if (e.t === 'heal' && ok('heal')) tone(600, 0.2, 'sine', 0.07, 300);
   };
   return o;
@@ -48,11 +51,11 @@ const Snd = (() => {
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
   let pstats = {}, ppts = 0;
   let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, lastGold = 0, lastInvN = 0;
-  let fx = [], parts = [];
+  let fx = [], parts = [], shake = 0;
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
   let touchMode = false, sellMode = false;
   let mouse = { x: VW / 2, y: VH / 2 }, hover = null, holding = false, lastMoveSent = 0, selSkill = 1, atkTarget = 0;
-  const SKCD = [0.45, 3, 1.6], SKLV = [1, 3, 5];
+  const SKCD = [0.45, 3, 1.6, 5], SKLV = [1, 3, 5, 7];
 
   const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   const S = (x, y) => [Math.round(VW / 2 + (x - y - cam.x + cam.y) * TW), Math.round(VH / 2 + (x + y - cam.x - cam.y) * TH)];
@@ -121,6 +124,9 @@ const Snd = (() => {
     switch (e.t) {
       case 'dmg': fx.push({ k: 'txt', x: e.x, y: e.y, t: 0, life: 0.9, text: String(e.v), col: e.k === 'p' ? '#ff4a4a' : e.crit ? '#ffe14a' : '#ffffff', big: e.crit }); burst(e.x, e.y, 5, e.k === 'p' ? '#c02020' : '#d8d0b0', 8); break;
       case 'nova': fx.push({ k: 'nova', x: e.x, y: e.y, t: 0, life: 0.55 }); break;
+      case 'warn': fx.push({ k: 'warn', x: e.x, y: e.y, r: e.r, t: 0, life: e.d }); break;
+      case 'slam': burst(e.x, e.y, 40, '#a8603a', 30, 6); shake = 6; break;
+      case 'blink': burst(e.x, e.y, 16, '#c8a0ff', 14, 10); break;
       case 'cleave': fx.push({ k: 'cleave', x: e.x, y: e.y, t: 0, life: 0.3 }); break;
       case 'boom': burst(e.x, e.y, 14, '#ffa030', 14, 6); break;
       case 'die': burst(e.x, e.y, 22, e.type === 'demon' || e.type === 'boss' ? '#a01818' : e.type === 'zombie' ? '#5a7a3a' : '#d8d4c0', 16, 4); break;
@@ -206,6 +212,7 @@ const Snd = (() => {
   });
   // Touch skill button: aim at the nearest monster, otherwise in the facing direction.
   function castAuto(n) {
+    if (n === 4) { const [bx, by] = W2(mouse.x, mouse.y); send({ t: 'skill', n, x: bx, y: by }); return; }
     let best = null, bd = 12; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } }
     const mine = players.get(myId), f = mine && mine.f < 0 ? -1 : 1;
     send({ t: 'skill', n, x: best ? best.x : me.x + 3 * f, y: best ? best.y : me.y - 3 * f });
@@ -266,6 +273,7 @@ const Snd = (() => {
     if (!joined || document.activeElement === $('nameIn')) return;
     if (e.key === 'Enter') { ci.style.display = 'block'; ci.focus(); e.preventDefault(); }
     else if (e.key >= '1' && e.key <= '3') { selSkill = +e.key; castAtMouse(selSkill); }
+    else if (e.key === '6') { selSkill = 4; castAtMouse(4); }
     else if (e.key === '4') send({ t: 'potion', kind: 'hp' });
     else if (e.key === '5') send({ t: 'potion', kind: 'mp' });
     else if (e.key === 'i' || e.key === 'I') togglePanel();
@@ -308,7 +316,8 @@ const Snd = (() => {
     if (!camInit) { cam.x = tx; cam.y = ty; camInit = true; } else { cam.x += (tx - cam.x) * (1 - Math.exp(-dt * 12)); cam.y += (ty - cam.y) * (1 - Math.exp(-dt * 12)); }
     if (holding && !me.dead) doClick(false);
     updateHover();
-    ctx.fillStyle = '#050403'; ctx.fillRect(0, 0, VW, VH);
+    ctx.save(); if (shake > 0.2) { ctx.translate(Math.round((Math.random() - .5) * shake), Math.round((Math.random() - .5) * shake)); shake *= 0.88; } else shake = 0;
+    ctx.fillStyle = '#050403'; ctx.fillRect(-8, -8, VW + 16, VH + 16);
     const cx = Math.floor(cam.x), cy = Math.floor(cam.y), R = 19;
     const objs = [];
     for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
@@ -354,6 +363,7 @@ const Snd = (() => {
       const f = fx[i]; f.t += dt; if (f.t >= f.life) { fx.splice(i, 1); continue; }
       const u = f.t / f.life, [sx, sy] = S(f.x, f.y);
       if (f.k === 'nova') { const r = u * 3.6; ctx.strokeStyle = `rgba(150,225,255,${1 - u})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(sx, sy, r * 22.6, r * 11.3, 0, 0, 6.3); ctx.stroke(); ctx.lineWidth = 1; ctx.fillStyle = `rgba(150,225,255,${0.25 * (1 - u)})`; ctx.fill(); }
+      else if (f.k === 'warn') { const r = f.r, u2 = f.t / f.life; ctx.fillStyle = `rgba(220,40,30,${0.12 + 0.2 * u2})`; ctx.beginPath(); ctx.ellipse(sx, sy, r * 22.6, r * 11.3, 0, 0, 6.3); ctx.fill(); ctx.strokeStyle = 'rgba(255,90,60,0.9)'; ctx.beginPath(); ctx.ellipse(sx, sy, r * 22.6 * u2, r * 11.3 * u2, 0, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.ellipse(sx, sy, r * 22.6, r * 11.3, 0, 0, 6.3); ctx.stroke(); }
       else if (f.k === 'cleave') { ctx.strokeStyle = `rgba(255,170,60,${1 - u})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(sx, sy - 6, 2.3 * 22.6 * (0.5 + u * 0.5), 2.3 * 11.3 * (0.5 + u * 0.5), 0, u * 6.3, u * 6.3 + 4); ctx.stroke(); ctx.lineWidth = 1; }
       else if (f.k === 'lvl') { ctx.fillStyle = `rgba(255,220,100,${0.5 * (1 - u)})`; ctx.fillRect(sx - 8, sy - 90 * Math.min(1, u * 3), 16, 90 * Math.min(1, u * 3)); text('LEVEL UP!', sx, sy - 40 - u * 30, '#ffd24a', 10); }
     }
@@ -372,7 +382,7 @@ const Snd = (() => {
     for (const [ox, oy] of TORCHES) { const [tx2, ty2] = S(town.x + ox, town.y + oy); if (tx2 > -60 && tx2 < VW + 60 && ty2 > -60 && ty2 < VH + 60) glow(tx2, ty2 - 26, 70 + Math.sin(tNow * 8 + tx2) * 3, 0.85); }
     for (const pr of projs) { if (pr.h) continue; const [sx, sy] = S(pr.x, pr.y); glow(sx, sy - 10, 60, 0.9); }
     for (const f of fx) if (f.k === 'nova' || f.k === 'lvl') { const [sx, sy] = S(f.x, f.y); glow(sx, sy - 10, 80, 0.7); }
-    ctx.drawImage(light, 0, 0);
+    ctx.drawImage(light, -8, -8, VW + 16, VH + 16); ctx.restore();
     // overlays: names, hp bars, damage text
     for (const m of monsters.values()) {
       const [sx, sy] = S(m.dx, m.dy), img = monImg(m), isH = hover && hover.mon === m;
