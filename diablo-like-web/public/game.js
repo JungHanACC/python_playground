@@ -60,26 +60,35 @@ const Snd = (() => {
   const tileAt = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 2 : tiles[y * W + x];
 
   // ---------- login / network ----------
+  let curName = '', token = '', reconnecting = false, retries = 0, retryTimer = null;
   function connect() {
     const name = $('nameIn').value.trim();
     if (!name) { $('err').textContent = '이름을 입력하세요.'; return; }
-    $('err').textContent = '접속 중...';
-    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-    ws.onopen = () => { let save = null; try { save = JSON.parse(localStorage.getItem('dpo-save-' + name)); } catch (e) {} send({ t: 'join', name, save }); };
-    Snd.init();
-    ws.onerror = () => { $('err').textContent = '서버에 연결할 수 없습니다.'; };
-    ws.onclose = () => { if (joined) { $('login').style.display = 'flex'; $('err').textContent = '연결이 끊겼습니다. 새로고침하세요.'; $('go').style.display = 'none'; } };
-    ws.onmessage = (e) => onMsg(JSON.parse(e.data));
+    curName = name; $('err').textContent = '접속 중...'; Snd.init(); openSocket();
   }
+  function openSocket() {
+    clearTimeout(retryTimer);
+    const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); ws = sock;
+    sock.onopen = () => { let save = null; try { save = JSON.parse(localStorage.getItem('dpo-save-' + curName)); } catch (e) {} send({ t: 'join', name: curName, save, token }); };
+    sock.onerror = () => { if (!joined) $('err').textContent = '서버에 연결할 수 없습니다.'; };
+    sock.onclose = () => { if (sock !== ws) return; if (joined) scheduleRetry(); };
+    sock.onmessage = (e) => { if (sock === ws) onMsg(JSON.parse(e.data)); };
+  }
+  function scheduleRetry() {
+    if (retries >= 60) { $('login').style.display = 'flex'; $('err').textContent = '연결이 끊겼습니다. 새로고침하세요.'; $('go').style.display = 'none'; return; }
+    reconnecting = true; retries++; $('conn').style.display = 'block'; $('conn').textContent = `연결이 끊겼습니다. 재접속 중... (${retries})`;
+    clearTimeout(retryTimer); retryTimer = setTimeout(openSocket, Math.min(4000, 800 + retries * 400));
+  }
+  addEventListener('visibilitychange', () => { if (!document.hidden && joined && (!ws || ws.readyState > 1)) { retries = 0; openSocket(); } });
   $('go').onclick = connect;
   $('nameIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
   $('nameIn').value = localStorage.getItem('dpo-name') || '';
 
   function onMsg(m) {
     switch (m.t) {
-      case 'err': $('err').textContent = m.text; try { ws.close(); } catch (e) {} break;
+      case 'err': if (reconnecting && m.dup) { try { ws.close(); } catch (e) {} break; } $('err').textContent = m.text; try { ws.close(); } catch (e) {} break;
       case 'init': {
-        joined = true; myId = m.id; W = m.w; H = m.h; town = m.town; tiles = Uint8Array.from(m.map, Number);
+        joined = true; reconnecting = false; retries = 0; $('conn').style.display = 'none'; token = m.token || token; players.clear(); monsters.clear(); camInit = false; myId = m.id; W = m.w; H = m.h; town = m.town; tiles = Uint8Array.from(m.map, Number);
         zone = new Uint8Array(W * H); variant = new Uint8Array(W * H);
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
           const d = Math.hypot(x + .5 - town.x, y + .5 - town.y);
@@ -91,6 +100,7 @@ const Snd = (() => {
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
       case 'inv': inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
+      case 'rank': showRank(m); break;
       case 'chat': addChat(m.from, m.text); break;
     }
   }
@@ -200,6 +210,13 @@ const Snd = (() => {
     const mine = players.get(myId), f = mine && mine.f < 0 ? -1 : 1;
     send({ t: 'skill', n, x: best ? best.x : me.x + 3 * f, y: best ? best.y : me.y - 3 * f });
   }
+  function showRank(m) {
+    const r = $('rank'); r.textContent = ''; const h = document.createElement('h3'); h.textContent = '🏆 랭킹 (레벨 상위 10)'; r.appendChild(h);
+    m.list.forEach((e, i) => { const d = document.createElement('div'); d.textContent = `${i + 1}. ${e.n}  Lv.${e.l}${e.on ? '  ● 접속중' : ''}`; if (e.on) d.style.color = '#8fe08f'; r.appendChild(d); });
+    const o = document.createElement('div'); o.style.cssText = 'margin-top:8px;color:#8fd0ff'; o.textContent = `접속자 ${m.online.length}명: ` + m.online.map((e) => `${e.n}(Lv.${e.l})`).join(', '); r.appendChild(o);
+    const c = document.createElement('div'); c.style.cssText = 'margin-top:8px;color:#8a7a5a;font-size:11px'; c.textContent = '(탭하여 닫기)'; r.appendChild(c); r.style.display = 'block';
+  }
+  $('rank').onclick = () => { $('rank').style.display = 'none'; }; $('btnRank').onclick = () => send({ t: 'rank' });
   $('btnTown').onclick = () => send({ t: 'town' }); $('btnBuyGear').onclick = () => send({ t: 'buygear' });
   $('btnBuyHp').onclick = () => send({ t: 'buy', kind: 'hp' }); $('btnBuyMp').onclick = () => send({ t: 'buy', kind: 'mp' });
   $('btnAtk').addEventListener('pointerdown', (e) => { e.preventDefault(); if (me.dead) return; let best = null, bd = 9; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } } if (best) { atkTarget = best.id; send({ t: 'attack', id: best.id }); } });
@@ -397,5 +414,5 @@ const Snd = (() => {
   requestAnimationFrame(frame);
 
   $('btnSnd').onclick = () => { Snd.muted = !Snd.muted; $('btnSnd').textContent = Snd.muted ? '🔇' : '🔊'; };
-  window.__game = { get state() { return { joined, me, players: players.size, monsters: monsters.size, drops: drops.length, inv, equip, gold, hover }; }, send, S, W2, monsters, players, setSel: (n) => { selSkill = n; } };
+  window.__game = { dropWs: () => ws.close(), rankClick: () => $('btnRank').click(), get state() { return { joined, me, players: players.size, monsters: monsters.size, drops: drops.length, inv, equip, gold, hover }; }, send, S, W2, monsters, players, setSel: (n) => { selSkill = n; } };
 })();

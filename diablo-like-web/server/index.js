@@ -213,7 +213,7 @@ function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
   if (c && (!s || c.level >= s.level)) s = c; // browser-held signed save survives server restarts (e.g. free hosting)
   if (s) { for (const it of s.inv) it.id = uid(); for (const k in s.equip) s.equip[k].id = uid(); }
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : [genPotion(1), genPotion(1), genPotion(1), genPotion(1)], equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, recall: 0, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
@@ -431,7 +431,7 @@ const wss = new WebSocketServer({ server, maxPayload: 4096 });
 const num = (v) => typeof v === 'number' && isFinite(v);
 
 wss.on('connection', (ws) => {
-  let p = null;
+  let p = null; ws.alive = true; ws.on('pong', () => { ws.alive = true; });
   const rl = setInterval(() => { if (p) p.msgCount = 0; }, 1000);
   ws.on('message', (raw) => {
     let msg; try { msg = JSON.parse(raw); } catch (e) { return; }
@@ -441,9 +441,12 @@ wss.on('connection', (ws) => {
       if (msg.t !== 'join') return;
       const name = String(msg.name || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 14);
       if (name.length < 1) return ws.send(JSON.stringify({ t: 'err', text: '이름을 입력하세요.' }));
-      for (const q of players.values()) if (q.name === name) return ws.send(JSON.stringify({ t: 'err', text: '이미 접속 중인 이름입니다.' }));
+      for (const q of players.values()) if (q.name === name) {
+        if (msg.token && q.token === msg.token) { savePlayer(q); players.delete(q.id); try { q.ws.terminate(); } catch (e) {} } // same browser reconnecting: take over the stale session
+        else return ws.send(JSON.stringify({ t: 'err', text: '이미 접속 중인 이름입니다.', dup: true }));
+      }
       p = createPlayer(ws, name, msg.save); players.set(p.id, p);
-      send(p, { t: 'init', id: p.id, w: W, h: H, map: mapString, town: { x: TOWN.x, y: TOWN.y, r: TOWN_R } });
+      send(p, { t: 'init', token: p.token, id: p.id, w: W, h: H, map: mapString, town: { x: TOWN.x, y: TOWN.y, r: TOWN_R } });
       sendInv(p); savePlayer(p); log(p, `${name} 님, 환영합니다. 마을 밖으로 나가 몬스터를 처치하세요.`, '#aaddff');
       broadcastChat(null, `${name} 님이 접속했습니다. (온라인 ${players.size}명)`);
       return;
@@ -476,16 +479,23 @@ wss.on('connection', (ws) => {
       case 'town': if (!inTown(p) && p.recall <= 0) { p.recall = 3; log(p, '3초 후 마을로 귀환합니다... (피격 시 취소)', '#aaddff'); } break;
       case 'buygear': { if (!inTown(p)) { log(p, '마을 안에서만 구매할 수 있습니다.', '#ff8855'); break; } const cost = 40 * p.level; if (p.gold < cost) { log(p, `골드가 부족합니다. (${cost} 필요)`, '#ff8855'); break; } if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); break; }
         p.gold -= cost; const it = genItem(p.level); p.inv.push(it); log(p, `${it.name} 구매`, rarityColor(it.rarity)); p.dirty = true; savePlayer(p); break; }
+      case 'rank': {
+        const all = new Map(); for (const [n, s] of Object.entries(saves)) all.set(n, { n, l: s.level, x: s.xp, on: 0 });
+        for (const q of players.values()) all.set(q.name, { n: q.name, l: q.level, x: q.xp, on: 1 });
+        const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
+        send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
+      }
       case 'chat': { const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text); break; }
     }
   });
   ws.on('close', () => {
     clearInterval(rl);
-    if (p) { savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
+    if (p && players.get(p.id) === p) { savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
   });
   ws.on('error', () => {});
 });
 
+setInterval(() => { for (const c of wss.clients) { if (!c.alive) { c.terminate(); continue; } c.alive = false; try { c.ping(); } catch (e) {} } }, 15000);
 process.on('SIGINT', () => { writeSaves(); process.exit(0); });
 process.on('SIGTERM', () => { writeSaves(); process.exit(0); });
 server.listen(PORT, () => console.log(`Diablo-like server running: http://localhost:${PORT}  (monsters: ${monsters.size})`));
