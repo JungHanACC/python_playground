@@ -139,7 +139,8 @@ const Snd = (() => {
     $('hpTxt').textContent = me.hp + '/' + me.maxhp; $('mpTxt').textContent = me.mp + '/' + me.maxmp;
     $('xpFill').style.width = (100 * me.xp / me.xpn) + '%';
     const mine = players.get(myId);
-    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명`;
+    const QN = { skeleton: '해골', zombie: '좀비', fallen: '타락한 자', archer: '뼈 궁수', any: '몬스터', demon: '피의 악마', necro: '강령술사', boss: '뼈의 군주' };
+    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명` + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '');
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.querySelector('.cdm').style.height = Math.min(100, 100 * me.cd[i] / SKCD[i]) + '%'; el.classList.toggle('sel', selSkill === i + 1); });
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.style.opacity = me.lvl >= SKLV[i] ? 1 : 0.35; el.dataset.lock = me.lvl >= SKLV[i] ? '' : 'Lv' + SKLV[i]; });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
@@ -298,6 +299,8 @@ const Snd = (() => {
       const [sx, sy] = S(x + .5, y + .5); if (sx < -40 || sx > VW + 40 || sy < -40 || sy > VH + 50) continue;
       const i = y * W + x, t = tiles[i], zn = ['town', 'grass', 'dirt', 'ash'][zone[i]];
       ctx.drawImage(Sprites.ground[zn][variant[i]], sx - 16, sy - 8);
+      const hd = Sprites.hash(x * 7 + 3, y * 13 + 5);
+      if (!t && hd % 7 === 0 && (zone[i] !== 0 || hd % 14 === 0)) { const z = zone[i], list = z === 0 ? (hd % 3 === 0 ? Sprites.decor.crack : Sprites.decor.pebbles) : z === 1 ? (hd % 5 === 0 ? Sprites.decor.shroom : Sprites.decor.tuft) : z === 2 ? (hd % 4 === 0 ? Sprites.decor.bones : Sprites.decor.pebbles) : (hd % 3 === 0 ? Sprites.decor.bones : Sprites.decor.blood); const im = list[hd % list.length]; ctx.drawImage(im, sx - im.width / 2 + (hd % 9) - 4, sy - im.height / 2 + ((hd >> 4) % 5) - 2); }
       if (t) objs.push({ d: x + y + 1, sx, sy, t, v: variant[i] });
     }
     // campfire base + drops (ground layer)
@@ -307,10 +310,12 @@ const Snd = (() => {
     updateZone();
     for (const p of players.values()) objs.push({ d: p.dx + p.dy, pl: p });
     objs.push({ d: town.x + town.y + 0.2, fire: true });
+    for (const [ox, oy] of TORCHES) objs.push({ d: town.x + ox + town.y + oy, torch: [town.x + ox, town.y + oy] });
     objs.sort((a, b) => a.d - b.d);
     for (const o of objs) {
       if (o.t) { const img = o.t === 1 ? Sprites.tree[o.v] : Sprites.rock[o.v % 2]; ctx.drawImage(img, o.sx - img.width / 2, o.sy - img.height + 12); }
       else if (o.fire) drawFire(fx0, fy0);
+      else if (o.torch) { const [tsx, tsy] = S(o.torch[0], o.torch[1]); drawTorch(tsx, tsy); }
       else if (o.mon) {
         const m = o.mon, [sx, sy] = S(m.dx, m.dy), img = monImg(m); if (m.e) { ctx.fillStyle = `rgba(90,130,255,${0.35 + 0.2 * Math.sin(tNow * 5)})`; ctx.beginPath(); ctx.ellipse(sx, sy, img.width / 2.5, 5, 0, 0, 6.3); ctx.fill(); } drawSprite(img, sx, sy, m.f < 0);
         if (m.slow) { ctx.fillStyle = '#9fe0ff55'; ctx.fillRect(sx - 6, sy - img.height * 0.5, 12, 8); }
@@ -347,6 +352,7 @@ const Snd = (() => {
     const glow = (x, y, r, a) => { const g = lctx.createRadialGradient(x, y, 4, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); lctx.fillStyle = g; lctx.fillRect(x - r, y - r, r * 2, r * 2); };
     const [px, py] = S(cam.x, cam.y); glow(px, py - 12, 190, 1);
     glow(fx0, fy0 - 6, 130 + Math.sin(tNow * 9) * 4, 0.95);
+    for (const [ox, oy] of TORCHES) { const [tx2, ty2] = S(town.x + ox, town.y + oy); if (tx2 > -60 && tx2 < VW + 60 && ty2 > -60 && ty2 < VH + 60) glow(tx2, ty2 - 26, 70 + Math.sin(tNow * 8 + tx2) * 3, 0.85); }
     for (const pr of projs) { if (pr.h) continue; const [sx, sy] = S(pr.x, pr.y); glow(sx, sy - 10, 60, 0.9); }
     for (const f of fx) if (f.k === 'nova' || f.k === 'lvl') { const [sx, sy] = S(f.x, f.y); glow(sx, sy - 10, 80, 0.7); }
     ctx.drawImage(light, 0, 0);
@@ -364,6 +370,11 @@ const Snd = (() => {
     if (frame.n++ % 6 === 0) updateHud();
   }
   frame.n = 0;
+  const TORCHES = [[-6, -6], [6, -6], [-6, 6], [6, 6], [0, -7], [0, 7], [-7, 0], [7, 0]];
+  function drawTorch(sx, sy) {
+    ctx.fillStyle = '#0b0806'; ctx.fillRect(sx - 2, sy - 22, 4, 22); ctx.fillStyle = '#5a3a1a'; ctx.fillRect(sx - 1, sy - 21, 2, 21); ctx.fillStyle = '#3a3a40'; ctx.fillRect(sx - 3, sy - 24, 6, 3);
+    const f = Math.sin(tNow * 10 + sx) * 1.5; ctx.fillStyle = '#d8461a'; ctx.fillRect(sx - 2, sy - 29 + f, 4, 5); ctx.fillStyle = '#ff9a2a'; ctx.fillRect(sx - 1, sy - 30 + f, 2, 5); ctx.fillStyle = '#ffe27a'; ctx.fillRect(sx - 1, sy - 28, 2, 2);
+  }
   function drawFire(sx, sy) {
     ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(sx, sy, 8, 3, 0, 0, 6.3); ctx.fill();
     for (let i = 0; i < 5; i++) { const a = i * 1.256; ctx.fillStyle = '#4a4650'; ctx.fillRect(sx + Math.cos(a) * 7 - 2, sy + Math.sin(a) * 3 - 3, 4, 3); }
