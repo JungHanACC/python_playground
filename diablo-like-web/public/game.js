@@ -1,17 +1,20 @@
 'use strict';
 (() => {
-  const VW = 480, VH = 270, TW = 16, TH = 8;
+  let VW = 480, VH = 270; const TW = 16, TH = 8;
   const $ = (id) => document.getElementById(id);
   const cv = $('game'), ctx = cv.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  const light = document.createElement('canvas'); light.width = VW; light.height = VH; const lctx = light.getContext('2d');
-  let scale = 1;
+  const light = document.createElement('canvas'); const lctx = light.getContext('2d');
+  let scale = 2;
+  // Fill the whole window (desktop, phone portrait/landscape): pick a pixel scale, derive the logical resolution from it.
   function resize() {
-    scale = Math.max(1, Math.min(innerWidth / VW, innerHeight / VH));
-    if (scale > 2) scale = Math.floor(scale * 2) / 2;
+    scale = Math.max(2, Math.floor(Math.min(innerWidth / 480, innerHeight / 270) * 2) / 2);
+    VW = Math.ceil(innerWidth / scale); VH = Math.ceil(innerHeight / scale);
+    cv.width = light.width = VW; cv.height = light.height = VH; ctx.imageSmoothingEnabled = false;
     cv.style.width = VW * scale + 'px'; cv.style.height = VH * scale + 'px';
+    document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches || innerWidth < 820);
   }
-  addEventListener('resize', resize); resize();
+  addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200)); resize();
 
   // ---------- state ----------
   let ws = null, joined = false, myId = 0, W = 0, H = 0, tiles = null, town = { x: 40.5, y: 40.5, r: 8 };
@@ -21,6 +24,7 @@
   let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0;
   let fx = [], parts = [];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
+  let touchMode = false, sellMode = false;
   let mouse = { x: VW / 2, y: VH / 2 }, hover = null, holding = false, lastMoveSent = 0, selSkill = 1, atkTarget = 0;
   const SKCD = [0.45, 3, 1.6];
 
@@ -106,7 +110,7 @@
     $('hpTxt').textContent = me.hp + '/' + me.maxhp; $('mpTxt').textContent = me.mp + '/' + me.maxmp;
     $('xpFill').style.width = (100 * me.xp / me.xpn) + '%';
     const mine = players.get(myId);
-    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  ${Math.round(me.x)},${Math.round(me.y)}  ·  온라인 ${players.size}명 근처`;
+    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명`;
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.querySelector('.cdm').style.height = Math.min(100, 100 * me.cd[i] / SKCD[i]) + '%'; el.classList.toggle('sel', selSkill === i + 1); });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
     $('pMp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'mp').length;
@@ -144,13 +148,24 @@
       const it = equip[s], el = itemEl(it, () => send({ t: 'unequip', slot: s })); if (!it) { el.textContent = SLOTN[s]; } eq.appendChild(el);
     }
     const iv = $('inv'); iv.textContent = '';
-    for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; }
+    for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; }
     $('stats').textContent = `공격력 ${pdmg} · 방어력 ${pdef} · 체력 ${me.maxhp} · 마나 ${me.maxmp}`;
   }
   const inTown = (e) => Math.hypot(e.x - town.x, e.y - town.y) < town.r;
   const togglePanel = () => { const p = $('panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
   $('btnInv').onclick = togglePanel;
-  document.querySelectorAll('.slot[data-s]').forEach((el) => { el.onclick = () => { selSkill = +el.dataset.s; }; });
+  document.querySelectorAll('.slot[data-s]').forEach((el) => {
+    el.onclick = () => { selSkill = +el.dataset.s; };
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !me.dead) { e.preventDefault(); selSkill = +el.dataset.s; castAuto(selSkill); } });
+  });
+  // Touch skill button: aim at the nearest monster, otherwise in the facing direction.
+  function castAuto(n) {
+    let best = null, bd = 12; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } }
+    const mine = players.get(myId), f = mine && mine.f < 0 ? -1 : 1;
+    send({ t: 'skill', n, x: best ? best.x : me.x + 3 * f, y: best ? best.y : me.y - 3 * f });
+  }
+  $('btnChat').onclick = () => { const ci = $('chatin'); ci.style.display = ci.style.display === 'block' ? 'none' : 'block'; if (ci.style.display === 'block') ci.focus(); };
+  $('btnSell').onclick = () => { sellMode = !sellMode; $('btnSell').style.background = sellMode ? '#6a2018' : ''; $('btnSell').textContent = sellMode ? '판매/버리기 모드 켜짐 (탭하면 판매)' : '판매/버리기 모드'; };
   $('pHp').onclick = () => send({ t: 'potion', kind: 'hp' }); $('pMp').onclick = () => send({ t: 'potion', kind: 'mp' });
 
   function buildMini() {
@@ -160,16 +175,16 @@
 
   // ---------- input ----------
   function setMouse(e) { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / scale; mouse.y = (e.clientY - r.top) / scale; }
-  cv.addEventListener('mousemove', setMouse);
+  cv.addEventListener('pointermove', setMouse);
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
-  cv.addEventListener('mousedown', (e) => {
-    setMouse(e); $('chatin').blur();
+  cv.addEventListener('pointerdown', (e) => {
+    touchMode = e.pointerType === 'touch'; setMouse(e); $('chatin').blur(); $('chatin').style.display = 'none';
     if (me.dead) return;
     if (e.button === 2) { castAtMouse(selSkill); return; }
     if (e.button !== 0) return;
     holding = true; doClick(true);
   });
-  addEventListener('mouseup', () => { holding = false; });
+  addEventListener('pointerup', () => { holding = false; }); addEventListener('pointercancel', () => { holding = false; });
   function doClick(first) {
     updateHover();
     if (hover && hover.mon) { if (first) { atkTarget = hover.mon.id; send({ t: 'attack', id: hover.mon.id }); } return; }
@@ -198,10 +213,10 @@
     hover = null; let best = 1e9;
     for (const m of monsters.values()) {
       const [sx, sy] = S(m.dx, m.dy), img = monImg(m), w = img.width, h = img.height;
-      if (mouse.x > sx - w / 2 && mouse.x < sx + w / 2 && mouse.y > sy - h && mouse.y < sy + 4) { const d = Math.hypot(mouse.x - sx, mouse.y - (sy - h / 2)); if (d < best) { best = d; hover = { mon: m }; } }
+      const pad = touchMode ? 8 : 0; if (mouse.x > sx - w / 2 - pad && mouse.x < sx + w / 2 + pad && mouse.y > sy - h - pad && mouse.y < sy + 4 + pad) { const d = Math.hypot(mouse.x - sx, mouse.y - (sy - h / 2)); if (d < best) { best = d; hover = { mon: m }; } }
     }
     if (hover) return;
-    for (const d of drops) { const [sx, sy] = S(d.x, d.y); if (Math.abs(mouse.x - sx) < 14 && mouse.y > sy - 16 && mouse.y < sy + 6) { hover = { drop: d }; return; } }
+    for (const d of drops) { const [sx, sy] = S(d.x, d.y); if (Math.abs(mouse.x - sx) < (touchMode ? 20 : 14) && mouse.y > sy - 16 && mouse.y < sy + 6) { hover = { drop: d }; return; } }
   }
 
   // ---------- rendering ----------

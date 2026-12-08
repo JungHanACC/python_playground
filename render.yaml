@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: dark-pixel-online
+    runtime: node
+    plan: free
+    rootDir: diablo-like-web
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
