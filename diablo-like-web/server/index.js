@@ -174,11 +174,12 @@ function spawnMonster(spot, forceType) {
 })();
 
 // ---------- players ----------
+const statPoints = (p) => (p.level - 1) * 5 - p.stats.str - p.stats.dex - p.stats.vit - p.stats.ene;
 const xpNext = (l) => Math.floor(40 * Math.pow(l, 1.6));
 function recalc(p) {
-  let dmg = 4 + p.level * 1.8, def = 1 + p.level, hp = 80 + p.level * 14, mp = 30 + p.level * 5;
+  const st = p.stats; let dmg = 4 + p.level * 1.8 + st.str * 0.8, def = 1 + p.level + Math.floor(st.dex * 0.5), hp = 80 + p.level * 14 + st.vit * 5, mp = 30 + p.level * 5 + st.ene * 3;
   for (const s of SLOTS) { const it = p.equip[s]; if (it) { dmg += it.dmg; def += it.def; hp += it.hp; mp += it.mp; } }
-  p.crit = 10; p.ls = 0; for (const s of SLOTS) { const it = p.equip[s]; if (it) { p.crit += it.crit || 0; p.ls += it.ls || 0; } }
+  p.crit = 10 + Math.floor(st.dex * 0.15); p.ls = 0; for (const s of SLOTS) { const it = p.equip[s]; if (it) { p.crit += it.crit || 0; p.ls += it.ls || 0; } }
   p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp;
   p.hp = Math.min(p.hp, hp); p.mp = Math.min(p.mp, mp);
 }
@@ -188,7 +189,7 @@ try { saves = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); } catch (e) { save
 let saveTimer = null;
 function writeSaves() { saveTimer = null; try { fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true }); fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(saves)); fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE); } catch (e) { console.error('save failed', e.message); } }
 function savePlayer(p) {
-  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
+  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
   const data = JSON.stringify({ name: p.name, ...saves[p.name] }); send(p, { t: 'save', data, sig: signSave(data) });
 }
 
@@ -204,12 +205,12 @@ function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
   if (c && (!s || c.level >= s.level)) s = c; // browser-held signed save survives server restarts (e.g. free hosting)
   if (s) { for (const it of s.inv) it.id = uid(); for (const k in s.equip) s.equip[k].id = uid(); }
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : [genPotion(1), genPotion(1), genPotion(1), genPotion(1)], equip: s ? s.equip : {}, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : [genPotion(1), genPotion(1), genPotion(1), genPotion(1)], equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, recall: 0, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
 function log(p, text, color) { send(p, { t: 'log', text, color }); }
-function sendInv(p) { send(p, { t: 'inv', inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls }); }
+function sendInv(p) { send(p, { t: 'inv', inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls, stats: p.stats, pts: statPoints(p) }); }
 function gainXp(p, amt) {
   p.xp += amt;
   while (p.xp >= xpNext(p.level)) {
@@ -224,6 +225,7 @@ function hurtPlayer(p, raw, m) {
   if (p.dead || inTown(p)) return;
   const dmg = Math.max(1, Math.round(raw * (1 - p.def / (p.def + 30 + m.lvl * 8)) * (0.85 + rnd() * 0.3)));
   p.hp -= dmg; events.push({ t: 'dmg', x: p.x, y: p.y, v: dmg, k: 'p' });
+  if (p.recall > 0) { p.recall = 0; log(p, '피격으로 귀환이 취소되었습니다.', '#ff8855'); }
   if (p.hp <= 0) {
     p.hp = 0; p.dead = 3; p.order = null; p.path = null;
     const lost = Math.floor(p.gold * 0.1); p.gold -= lost; p.dirty = true;
@@ -283,6 +285,7 @@ function stepPlayer(p) {
     return;
   }
   p.atkCd -= DT; p.atk = Math.max(0, p.atk - DT); p.repath -= DT;
+  if (p.recall > 0) { p.recall -= DT; if (p.recall <= 0) { p.recall = 0; p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; p.path = null; p.order = null; events.push({ t: 'heal', x: p.x, y: p.y, k: 'mp' }); log(p, '마을로 귀환했습니다.', '#aaddff'); } }
   for (const k in p.skillCd) p.skillCd[k] -= DT;
   p.regen += DT;
   if (p.regen >= 1) { p.regen = 0; const f = inTown(p) ? 0.12 : 0.015; p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * f)); p.mp = Math.min(p.maxmp, p.mp + Math.ceil(p.maxmp * (inTown(p) ? 0.12 : 0.05))); }
@@ -295,7 +298,7 @@ function stepPlayer(p) {
       if (!m) { p.order = null; p.path = null; }
       else {
         const d = dist(m, p); p.face = (m.x - m.y) - (p.x - p.y) >= 0 ? 1 : -1;
-        if (d <= 1.8) { p.path = null; if (p.atkCd <= 0) { p.atkCd = 0.75; p.atk = 0.28; const crit = rnd() < p.crit / 100; hurtMonster(m, Math.round(p.dmg * (0.85 + rnd() * 0.3) * (crit ? 2 : 1)), p, crit); } }
+        if (d <= 1.8) { p.path = null; if (p.atkCd <= 0) { p.atkCd = 0.75 / (1 + p.stats.dex * 0.01); p.atk = 0.28; const crit = rnd() < p.crit / 100; hurtMonster(m, Math.round(p.dmg * (0.85 + rnd() * 0.3) * (crit ? 2 : 1)), p, crit); } }
         else if (p.repath <= 0 || !p.path) { p.repath = 0.4; p.path = findPath(p.x, p.y, m.x, m.y); }
       }
     } else if (o.t === 'pickup') {
@@ -461,6 +464,10 @@ wss.on('connection', (ws) => {
       case 'sell': { const it = p.inv[msg.idx | 0]; if (it && inTown(p)) { const v = it.type === 'potion' ? 5 : Math.max(1, Math.round(it.ilvl * 4 * (it.rarity === 'unique' ? 15 : it.rarity === 'rare' ? 5 : it.rarity === 'magic' ? 2 : 1))); p.inv.splice(msg.idx | 0, 1); p.gold += v; log(p, `${it.name} 판매 (+${v} 골드)`, '#ffd24a'); p.dirty = true; savePlayer(p); } else if (it) log(p, '마을 안에서만 판매할 수 있습니다.', '#ff8855'); break; }
       case 'buy': { if (!inTown(p)) { log(p, '마을 안에서만 구매할 수 있습니다.', '#ff8855'); break; } const cost = 25; if (p.gold < cost) { log(p, '골드가 부족합니다.', '#ff8855'); break; } if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); break; }
         p.gold -= cost; const pot = genPotion(p.level); pot.kind = msg.kind === 'mp' ? 'mp' : 'hp'; pot.name = pot.kind === 'hp' ? 'Healing Potion' : 'Mana Potion'; pot.amt = 40 + p.level * 12; p.inv.push(pot); p.dirty = true; savePlayer(p); break; }
+      case 'stat': { const k = msg.k; if (!['str', 'dex', 'vit', 'ene'].includes(k) || statPoints(p) <= 0) break; p.stats[k]++; recalc(p); p.dirty = true; savePlayer(p); break; }
+      case 'town': if (!inTown(p) && p.recall <= 0) { p.recall = 3; log(p, '3초 후 마을로 귀환합니다... (피격 시 취소)', '#aaddff'); } break;
+      case 'buygear': { if (!inTown(p)) { log(p, '마을 안에서만 구매할 수 있습니다.', '#ff8855'); break; } const cost = 40 * p.level; if (p.gold < cost) { log(p, `골드가 부족합니다. (${cost} 필요)`, '#ff8855'); break; } if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); break; }
+        p.gold -= cost; const it = genItem(p.level); p.inv.push(it); log(p, `${it.name} 구매`, rarityColor(it.rarity)); p.dirty = true; savePlayer(p); break; }
       case 'chat': { const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text); break; }
     }
   });

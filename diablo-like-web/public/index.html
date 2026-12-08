@@ -22,6 +22,9 @@
   .slot { position:relative; width:52px; height:52px; border:2px solid #6b5230; background:#0c0805; display:flex; align-items:center; justify-content:center; font-size:24px; cursor:pointer; overflow:hidden; }
   .slot.sel { border-color:#ffd24a; box-shadow:0 0 8px #ffd24a; }
   .slot .key { position:absolute; top:1px; left:3px; font-size:11px; color:#ffd24a; }
+  #sk { display:contents; }
+  .badge::before { content:'!'; position:absolute; top:-1px; right:2px; color:#ffd24a; font-weight:bold; font-size:16px; }
+  .statrow { display:flex; align-items:center; gap:6px; margin:2px 0; font-size:12px; } .statrow b { width:42px; color:#c9b88a; } .statrow i { flex:1; color:#8a7a5a; font-style:normal; font-size:11px; } .statrow button { width:26px; height:24px; background:#3a2a10; border:1px solid #ffd24a; color:#ffd24a; font:inherit; cursor:pointer; }
   .slot .cdm { position:absolute; left:0; right:0; bottom:0; background:#000a; height:0; }
   .slot .cnt { position:absolute; bottom:1px; right:3px; font-size:11px; }
   #xp { position:absolute; bottom:80px; left:50%; transform:translateX(-50%); width:480px; height:7px; background:#0a0705; border:1px solid var(--edge); }
@@ -58,10 +61,14 @@
   body.touch .orb { width:76px; height:76px; bottom:4px; border-width:3px; }
   body.touch #hpOrb { left:4px; } body.touch #mpOrb { right:4px; }
   body.touch .orb span { font-size:10px; }
-  body.touch #bar { width:calc(100% - 172px); max-width:480px; height:56px; bottom:4px; gap:3px; padding:2px; }
-  body.touch .slot { width:42px; height:42px; font-size:20px; flex:0 1 42px; }
+  body.touch #bar { left:84px; right:84px; width:auto; transform:none; height:52px; bottom:4px; gap:3px; padding:2px; }
+  body.touch .slot { width:42px; height:42px; font-size:20px; flex:1 1 0; min-width:0; }
+  body.touch #sk { position:fixed; right:6px; bottom:90px; display:flex; flex-direction:column; gap:8px; z-index:5; }
+  body.touch #banner { top:150px; font-size:16px; }
+  body.panelopen #sk { display:none !important; }
+  body.touch #sk .slot { width:54px; height:54px; flex:none; font-size:26px; background:#0c0805ee; }
   body.touch .slot .key { display:none; }
-  body.touch #xp { width:calc(100% - 172px); max-width:480px; bottom:62px; }
+  body.touch #xp { left:84px; right:84px; width:auto; transform:none; bottom:58px; }
   body.touch #top { font-size:11px; top:4px; left:4px; }
   body.touch #target { width:150px; font-size:11px; top:22px; left:4px; transform:none; text-align:left; }
   body.touch #log { left:4px; bottom:auto; top:58px; width:55%; font-size:11px; }
@@ -95,21 +102,27 @@
   <div class="orb" id="mpOrb"><div class="fill" id="mpFill"></div><span id="mpTxt"></span></div>
   <div id="xp"><div id="xpFill"></div></div>
   <div id="bar">
+    <div id="sk">
     <div class="slot sel" data-s="1" title="파이어볼 (마나 6)">🔥<span class="key">1</span><div class="cdm"></div></div>
     <div class="slot" data-s="2" title="프로스트 노바 (마나 16)">❄️<span class="key">2</span><div class="cdm"></div></div>
     <div class="slot" data-s="3" title="회전 베기 (마나 9)">⚔️<span class="key">3</span><div class="cdm"></div></div>
+    <div class="slot" id="btnAtk" title="가까운 적 공격">🗡️</div>
+    </div>
     <div class="slot" id="pHp" title="체력 포션">🍷<span class="key">4</span><span class="cnt"></span></div>
     <div class="slot" id="pMp" title="마나 포션">🧪<span class="key">5</span><span class="cnt"></span></div>
-    <div class="slot" id="btnAtk" title="가까운 적 공격">🗡️</div>
+    <div class="slot" id="btnTown" title="마을로 귀환 (3초)">🏠</div>
     <div class="slot" id="btnInv" title="인벤토리 (I)">🎒<span class="key">I</span></div>
     <div class="slot" id="btnChat" title="채팅">💬</div>
   </div>
   <div id="panel">
     <h3>장비 <span style="float:right;color:#ffd24a" id="gold"></span></h3>
     <div id="equip"></div>
+    <h3>능력치 <span id="pts" style="float:right;color:#ffd24a"></span></h3>
+    <div id="statrows" style="margin-bottom:8px"></div>
     <h3>인벤토리</h3><div style="font-size:11px;color:#8a7a5a;margin:-2px 0 4px">클릭: 장착/사용 · 우클릭: 판매(마을)/버리기</div>
     <div id="inv"></div>
     <div style="display:flex;gap:4px;margin-top:6px"><button id="btnBuyHp" class="sb">❤ 포션 25💰</button><button id="btnBuyMp" class="sb">💧 포션 25💰</button></div>
+    <button id="btnBuyGear" class="sb" style="width:100%;margin-top:4px">🛒 무작위 장비 구매 (40💰 × 레벨)</button>
     <div style="font-size:11px;color:#8a7a5a">포션 구매는 마을 안에서만 가능</div>
     <button id="btnSell" style="margin-top:6px;width:100%;background:#2a1a10;border:1px solid var(--edge);color:#e8dcc0;padding:6px;font:inherit;font-size:12px">판매/버리기 모드</button>
     <div id="stats"></div>

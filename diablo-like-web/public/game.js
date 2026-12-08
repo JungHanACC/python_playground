@@ -46,6 +46,7 @@ const Snd = (() => {
   let zone = null, variant = null, miniBase = null;
   let me = { x: 40, y: 40, hp: 1, mp: 1, maxhp: 1, maxmp: 1, xp: 0, xpn: 1, lvl: 1, dead: 0, cd: [0, 0, 0] };
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
+  let pstats = {}, ppts = 0;
   let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, lastGold = 0, lastInvN = 0;
   let fx = [], parts = [];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
@@ -88,7 +89,7 @@ const Snd = (() => {
       }
       case 's': onState(m); break;
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
-      case 'inv': inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
+      case 'inv': inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'chat': addChat(m.from, m.text); break;
     }
@@ -178,10 +179,15 @@ const Snd = (() => {
     }
     const iv = $('inv'); iv.textContent = '';
     for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; }
+    const sr = $('statrows'); sr.textContent = ''; $('pts').textContent = ppts > 0 ? `남은 포인트 ${ppts}` : ''; $('btnInv').classList.toggle('badge', ppts > 0);
+    for (const [k, nm, ds] of [['str', '힘', '공격력'], ['dex', '민첩', '방어·치명·공속'], ['vit', '체력', '최대 체력'], ['ene', '에너지', '최대 마나']]) {
+      const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = nm; const v = document.createElement('span'); v.textContent = pstats[k] || 0; v.style.width = '28px'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
+      if (ppts > 0) { const bt = document.createElement('button'); bt.textContent = '+'; bt.onclick = () => send({ t: 'stat', k }); r.appendChild(bt); } sr.appendChild(r);
+    }
     $('stats').textContent = `공격력 ${pdmg} · 방어력 ${pdef} · 체력 ${me.maxhp} · 마나 ${me.maxmp} · 치명타 ${pcrit}% · 흡혈 ${pls}%`;
   }
   const inTown = (e) => Math.hypot(e.x - town.x, e.y - town.y) < town.r;
-  const togglePanel = () => { const p = $('panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
+  const togglePanel = () => { const p = $('panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; document.body.classList.toggle('panelopen', p.style.display === 'block'); };
   $('btnInv').onclick = togglePanel;
   document.querySelectorAll('.slot[data-s]').forEach((el) => {
     el.onclick = () => { selSkill = +el.dataset.s; };
@@ -193,6 +199,7 @@ const Snd = (() => {
     const mine = players.get(myId), f = mine && mine.f < 0 ? -1 : 1;
     send({ t: 'skill', n, x: best ? best.x : me.x + 3 * f, y: best ? best.y : me.y - 3 * f });
   }
+  $('btnTown').onclick = () => send({ t: 'town' }); $('btnBuyGear').onclick = () => send({ t: 'buygear' });
   $('btnBuyHp').onclick = () => send({ t: 'buy', kind: 'hp' }); $('btnBuyMp').onclick = () => send({ t: 'buy', kind: 'mp' });
   $('btnAtk').addEventListener('pointerdown', (e) => { e.preventDefault(); if (me.dead) return; let best = null, bd = 9; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } } if (best) { atkTarget = best.id; send({ t: 'attack', id: best.id }); } });
   // zone banner
@@ -244,7 +251,7 @@ const Snd = (() => {
     else if (e.key === '4') send({ t: 'potion', kind: 'hp' });
     else if (e.key === '5') send({ t: 'potion', kind: 'mp' });
     else if (e.key === 'i' || e.key === 'I') togglePanel();
-    else if (e.key === 'Escape') $('panel').style.display = 'none';
+    else if (e.key === 'Escape') { $('panel').style.display = 'none'; document.body.classList.remove('panelopen'); }
   });
 
   function updateHover() {
