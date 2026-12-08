@@ -132,6 +132,14 @@ const Sprites = (() => {
     for (let y = 8; y < 28; y++) { const hw = 14 - Math.abs(y - 18) * 0.5 - (y < 12 ? 6 - (y - 8) * 1.5 : 0); for (let x = 18 - hw; x < 18 + hw; x++) px(g, x, y, 1, 1, cols[hash(x + v * 9, y) % 3]); }
     px(g, 10, 12, 8, 2, '#76757e');
   })));
+  const decor = {
+    tuft: [0, 1].map((v) => outline(mk(12, 10, (g) => { for (let i = 0; i < 5; i++) px(g, 2 + i * 2, 2 + (i + v) % 3, 1, 6 - (i + v) % 3, i % 2 ? '#3f6a2e' : '#2f5223'); }), '#0f1a0a')),
+    bones: [outline(mk(14, 8, (g) => { px(g, 2, 3, 9, 2, '#d9d5c0'); px(g, 1, 2, 2, 2, '#d9d5c0'); px(g, 10, 4, 2, 2, '#d9d5c0'); px(g, 5, 1, 4, 3, '#cfc9b0'); px(g, 6, 2, 1, 1, '#2a2724'); px(g, 8, 2, 1, 1, '#2a2724'); }))],
+    pebbles: [outline(mk(12, 6, (g) => { px(g, 1, 2, 4, 3, '#6a6870'); px(g, 6, 1, 5, 4, '#58565e'); px(g, 3, 1, 2, 1, '#8a8890'); }))],
+    shroom: [outline(mk(10, 10, (g) => { px(g, 4, 5, 2, 4, '#d8cfb0'); px(g, 2, 2, 6, 4, '#b02a2a'); px(g, 3, 3, 1, 1, '#fff'); px(g, 6, 4, 1, 1, '#fff'); }))],
+    blood: [outline(mk(16, 8, (g) => { px(g, 3, 3, 9, 3, '#6a0f12'); px(g, 5, 2, 5, 5, '#7a1418'); px(g, 1, 4, 3, 1, '#5a0c10'); }), '#2a0507')],
+    crack: [mk(18, 8, (g) => { px(g, 2, 3, 3, 1, '#1b1410'); px(g, 5, 4, 4, 1, '#1b1410'); px(g, 9, 3, 3, 1, '#1b1410'); px(g, 12, 4, 3, 1, '#1b1410'); })],
+  };
   const dropIcons = {};
   function dropIcon(kind, rarity) {
     const k = kind + rarity; if (dropIcons[k]) return dropIcons[k];
@@ -142,5 +150,5 @@ const Sprites = (() => {
       else { px(g, 2, 4, 10, 8, col); px(g, 3, 5, 8, 6, '#00000044'); px(g, 4, 5, 3, 2, '#ffffffaa'); }
     }));
   }
-  return { mk, px, outline, humanFrames, mon: cache, ground, tree, rock, dropIcon, hash };
+  return { decor, mk, px, outline, humanFrames, mon: cache, ground, tree, rock, dropIcon, hash };
 })();
