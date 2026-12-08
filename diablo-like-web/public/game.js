@@ -1,4 +1,29 @@
 'use strict';
+const Snd = (() => {
+  let ac = null; const last = {}, o = { muted: false };
+  o.init = () => { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} };
+  function tone(f, d, type = 'square', v = 0.05, slide = 0, delay = 0) {
+    if (!ac || o.muted) return; const t = ac.currentTime + delay, g = ac.createGain(), s = ac.createOscillator();
+    s.type = type; s.frequency.setValueAtTime(f, t); if (slide) s.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(g); g.connect(ac.destination); s.start(t); s.stop(t + d);
+  }
+  function noise(d, v = 0.08, f = 1200) {
+    if (!ac || o.muted) return; const n = Math.floor(ac.sampleRate * d), b = ac.createBuffer(1, n, ac.sampleRate), c = b.getChannelData(0); for (let i = 0; i < n; i++) c[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = ac.createBufferSource(), g = ac.createGain(), fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = f; g.gain.value = v; s.buffer = b; s.connect(fl); fl.connect(g); g.connect(ac.destination); s.start();
+  }
+  const ok = (k, ms = 60) => { const n = performance.now(); if (last[k] && n - last[k] < ms) return false; last[k] = n; return true; };
+  o.pick = () => { if (ok('pick')) { tone(880, 0.08, 'triangle', 0.06); tone(1320, 0.1, 'triangle', 0.05, 0, 0.06); } };
+  o.ev = (e) => {
+    if (e.t === 'dmg' && ok('dmg' + e.k)) { if (e.k === 'p') { tone(140, 0.15, 'sawtooth', 0.07, -60); noise(0.08, 0.06, 600); } else { noise(0.06, e.crit ? 0.14 : 0.09, e.crit ? 2500 : 1500); tone(e.crit ? 300 : 200, 0.07, 'square', 0.04, -80); } }
+    else if (e.t === 'nova' && ok('nova')) { tone(900, 0.45, 'sine', 0.08, -700); noise(0.3, 0.05, 3000); }
+    else if (e.t === 'cleave' && ok('cleave')) noise(0.18, 0.12, 2200);
+    else if (e.t === 'boom' && ok('boom')) { noise(0.15, 0.1, 900); tone(120, 0.15, 'sawtooth', 0.06, -60); }
+    else if (e.t === 'die' && ok('die')) { tone(260, 0.3, 'sawtooth', 0.06, -200); noise(0.2, 0.08, 500); }
+    else if (e.t === 'lvl') { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.08, 0, i * 0.1)); }
+    else if (e.t === 'heal' && ok('heal')) tone(600, 0.2, 'sine', 0.07, 300);
+  };
+  return o;
+})();
 (() => {
   let VW = 480, VH = 270; const TW = 16, TH = 8;
   const $ = (id) => document.getElementById(id);
@@ -21,7 +46,7 @@
   let zone = null, variant = null, miniBase = null;
   let me = { x: 40, y: 40, hp: 1, mp: 1, maxhp: 1, maxmp: 1, xp: 0, xpn: 1, lvl: 1, dead: 0, cd: [0, 0, 0] };
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
-  let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0;
+  let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, lastGold = 0, lastInvN = 0;
   let fx = [], parts = [];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
   let touchMode = false, sellMode = false;
@@ -39,7 +64,8 @@
     if (!name) { $('err').textContent = '이름을 입력하세요.'; return; }
     $('err').textContent = '접속 중...';
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-    ws.onopen = () => send({ t: 'join', name });
+    ws.onopen = () => { let save = null; try { save = JSON.parse(localStorage.getItem('dpo-save-' + name)); } catch (e) {} send({ t: 'join', name, save }); };
+    Snd.init();
     ws.onerror = () => { $('err').textContent = '서버에 연결할 수 없습니다.'; };
     ws.onclose = () => { if (joined) { $('login').style.display = 'flex'; $('err').textContent = '연결이 끊겼습니다. 새로고침하세요.'; $('go').style.display = 'none'; } };
     ws.onmessage = (e) => onMsg(JSON.parse(e.data));
@@ -61,7 +87,8 @@
         if ($('btnAtk') && matchMedia('(pointer:coarse)').matches) addLog('화면을 탭해 이동·공격하고, 아래 버튼으로 스킬을 쓰세요.', '#aaddff'); buildMini(); localStorage.setItem('dpo-name', $('nameIn').value.trim()); $('login').style.display = 'none'; break;
       }
       case 's': onState(m); break;
-      case 'inv': inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; renderPanel(); break;
+      case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
+      case 'inv': inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'chat': addChat(m.from, m.text); break;
     }
@@ -79,6 +106,7 @@
     updateHud();
   }
   function onEvent(e) {
+    if (Math.hypot(e.x - me.x, e.y - me.y) < 14) Snd.ev(e);
     switch (e.t) {
       case 'dmg': fx.push({ k: 'txt', x: e.x, y: e.y, t: 0, life: 0.9, text: String(e.v), col: e.k === 'p' ? '#ff4a4a' : e.crit ? '#ffe14a' : '#ffffff', big: e.crit }); burst(e.x, e.y, 5, e.k === 'p' ? '#c02020' : '#d8d0b0', 8); break;
       case 'nova': fx.push({ k: 'nova', x: e.x, y: e.y, t: 0, life: 0.55 }); break;
@@ -121,13 +149,13 @@
   }
   const ICON = { weapon: '🗡️', helm: '⛑️', armor: '🦺', boots: '🥾', ring: '💍' };
   const SLOTN = { weapon: '무기', helm: '투구', armor: '갑옷', boots: '신발', ring: '반지' };
-  const RCOL = { normal: '#e0e0e0', magic: '#7f9fff', rare: '#ffe066' };
+  const RCOL = { normal: '#e0e0e0', magic: '#7f9fff', rare: '#ffe066', unique: '#ff9a2a' };
   function tipFor(it) {
     const t = $('tip'); t.textContent = '';
     const add = (txt, col) => { const d = document.createElement('div'); d.textContent = txt; if (col) d.style.color = col; t.appendChild(d); };
     add(it.name, RCOL[it.rarity]);
     if (it.type === 'potion') add((it.kind === 'hp' ? '체력' : '마나') + ' ' + it.amt + ' 회복', '#9ad');
-    else { add(SLOTN[it.slot] + ' · 아이템 레벨 ' + it.ilvl, '#998'); if (it.dmg) add('공격력 +' + it.dmg, '#9d9'); if (it.def) add('방어력 +' + it.def, '#9d9'); if (it.hp) add('체력 +' + it.hp, '#9d9'); if (it.mp) add('마나 +' + it.mp, '#9d9'); }
+    else { add(SLOTN[it.slot] + ' · 아이템 레벨 ' + it.ilvl, '#998'); if (it.dmg) add('공격력 +' + it.dmg, '#9d9'); if (it.def) add('방어력 +' + it.def, '#9d9'); if (it.hp) add('체력 +' + it.hp, '#9d9'); if (it.crit) add('치명타 확률 +' + it.crit + '%', '#9d9'); if (it.ls) add('생명력 흡수 ' + it.ls + '%', '#9d9'); if (it.mp) add('마나 +' + it.mp, '#9d9'); }
     return t;
   }
   function itemEl(it, onclick, oncontext) {
@@ -150,7 +178,7 @@
     }
     const iv = $('inv'); iv.textContent = '';
     for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; }
-    $('stats').textContent = `공격력 ${pdmg} · 방어력 ${pdef} · 체력 ${me.maxhp} · 마나 ${me.maxmp}`;
+    $('stats').textContent = `공격력 ${pdmg} · 방어력 ${pdef} · 체력 ${me.maxhp} · 마나 ${me.maxmp} · 치명타 ${pcrit}% · 흡혈 ${pls}%`;
   }
   const inTown = (e) => Math.hypot(e.x - town.x, e.y - town.y) < town.r;
   const togglePanel = () => { const p = $('panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
@@ -350,5 +378,6 @@
   }
   requestAnimationFrame(frame);
 
+  $('btnSnd').onclick = () => { Snd.muted = !Snd.muted; $('btnSnd').textContent = Snd.muted ? '🔇' : '🔊'; };
   window.__game = { get state() { return { joined, me, players: players.size, monsters: monsters.size, drops: drops.length, inv, equip, gold, hover }; }, send, S, W2, monsters, players, setSel: (n) => { selSkill = n; } };
 })();
