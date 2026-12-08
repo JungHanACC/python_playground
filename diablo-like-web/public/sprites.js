@@ -24,17 +24,19 @@ const Sprites = (() => {
   };
 
   // ---- characters (face right; drawn flipped for left). frame: 0 idle, 1/2 walk, 3 attack ----
-  function human(hue, wrare, frame) {
+  const RC = { normal: '#8a8f99', magic: '#7f9fff', rare: '#ffe066', unique: '#ff9a2a' };
+  function human(hue, wrare, arare, hrare, frame) {
     return outline(mk(32, 32, (g) => {
       const bob = (frame === 1 || frame === 2) ? -1 : 0, lu = frame === 1 ? 2 : 0, ru = frame === 2 ? 2 : 0;
-      const tunic = hsl(hue, 45, 38), cape = hsl(hue, 55, 24);
+      const tunic = arare === 'unique' ? hsl(28, 80, 45) : arare === 'rare' ? hsl(45, 65, 42) : arare === 'magic' ? hsl(225, 50, 44) : arare === 'normal' ? hsl(hue, 20, 36) : hsl(hue, 45, 38), cape = hsl(hue, 55, 24);
       px(g, 6, 11 + bob, 3, 11, cape);
       px(g, 9, 21, 3, 9 - lu, '#3b3550'); px(g, 9, 28 - lu, 3, 2, '#2a1c12');
       px(g, 13, 21, 3, 9 - ru, '#4a4465'); px(g, 13, 28 - ru, 3, 2, '#2a1c12');
       px(g, 8, 11 + bob, 10, 10, tunic); px(g, 8, 18 + bob, 10, 1, '#2b1d10'); px(g, 12, 12 + bob, 2, 6, hsl(hue, 45, 48));
       px(g, 7, 12 + bob, 2, 7, hsl(hue, 40, 30)); px(g, 18, 12 + bob, 2, 7, hsl(hue, 40, 34)); px(g, 18, 18 + bob, 2, 2, '#e0b48a');
       px(g, 10, 4 + bob, 7, 7, '#e0b48a'); px(g, 10, 3 + bob, 7, 3, '#5a3a22'); px(g, 9, 4 + bob, 1, 5, '#5a3a22'); px(g, 15, 7 + bob, 1, 1, '#1a1a1a');
-      px(g, 10, 2 + bob, 7, 2, '#8a8f99'); // simple helm band
+      if (hrare) { px(g, 10, 1 + bob, 7, 3, RC[hrare] || '#8a8f99'); px(g, 9, 3 + bob, 1, 3, RC[hrare] || '#8a8f99'); if (hrare !== 'normal') px(g, 12, 0 + bob, 3, 1, RC[hrare]); }
+      if (arare && arare !== 'normal') { px(g, 6, 11 + bob, 3, 3, RC[arare]); px(g, 17, 11 + bob, 3, 3, RC[arare]); }
       const wc = wrare === 'rare' ? '#ffe9a0' : wrare === 'magic' ? '#9fb4ff' : '#c9ced6';
       sword(g, bob, frame === 3, wc);
     }));
@@ -97,7 +99,7 @@ const Sprites = (() => {
   }
   const makeSet = (fn) => [0, 1, 2, 3].map((f) => fn(f));
   const cache = { human: {}, skeleton: makeSet((f) => skeleton(f, false)), archer: makeSet((f) => skeleton(f, false, true)), necro: makeSet(necro), zombie: makeSet(zombie), fallen: makeSet(fallen), demon: makeSet(demon), boss: makeSet((f) => skeleton(f, true)) };
-  function humanFrames(hue, w) { const k = hue + w; return cache.human[k] || (cache.human[k] = makeSet((f) => human(hue, w, f))); }
+  function humanFrames(hue, w, a = '', h = '') { const k = hue + '|' + w + '|' + a + '|' + h; return cache.human[k] || (cache.human[k] = makeSet((f) => human(hue, w, a, h, f))); }
 
   // ---- terrain ----
   function hash(x, y) { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0); }

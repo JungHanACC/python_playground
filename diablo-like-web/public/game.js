@@ -51,7 +51,8 @@ const Snd = (() => {
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
   let pstats = {}, ppts = 0;
   let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, lastGold = 0, lastInvN = 0;
-  let fx = [], parts = [], shake = 0;
+  let fx = [], parts = [], shake = 0, corpses = [];
+  const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
   let touchMode = false, sellMode = false;
   let mouse = { x: VW / 2, y: VH / 2 }, hover = null, holding = false, lastMoveSent = 0, selSkill = 1, atkTarget = 0;
@@ -129,7 +130,7 @@ const Snd = (() => {
       case 'blink': burst(e.x, e.y, 16, '#c8a0ff', 14, 10); break;
       case 'cleave': fx.push({ k: 'cleave', x: e.x, y: e.y, t: 0, life: 0.3 }); break;
       case 'boom': burst(e.x, e.y, 14, '#ffa030', 14, 6); break;
-      case 'die': burst(e.x, e.y, 22, e.type === 'demon' || e.type === 'boss' ? '#a01818' : e.type === 'zombie' ? '#5a7a3a' : '#d8d4c0', 16, 4); break;
+      case 'die': corpses.push({ x: e.x, y: e.y, ty: e.type, t: 0 }); if (corpses.length > 40) corpses.shift(); burst(e.x, e.y, 22, e.type === 'demon' || e.type === 'boss' ? '#a01818' : e.type === 'zombie' ? '#5a7a3a' : '#d8d4c0', 16, 4); break;
       case 'lvl': fx.push({ k: 'lvl', x: e.x, y: e.y, t: 0, life: 1.6 }); burst(e.x, e.y, 30, '#ffd24a', 30, 14); break;
       case 'heal': burst(e.x, e.y, 14, e.k === 'hp' ? '#5adf6a' : '#5a8aff', 20, 12); break;
     }
@@ -258,6 +259,7 @@ const Snd = (() => {
   function doClick(first) {
     updateHover();
     if (hover && hover.mon) { if (first) { atkTarget = hover.mon.id; send({ t: 'attack', id: hover.mon.id }); } return; }
+    if (hover && hover.npc) { if (first) { addLog(`${hover.npc.n}: 어서 오세요! 포션과 장비를 팔고, 안 쓰는 물건은 사 드립니다.`, '#9fe0a0'); if ($('panel').style.display !== 'block') togglePanel(); } return; }
     if (hover && hover.drop) { if (first) send({ t: 'pickup', id: hover.drop.id }); return; }
     const now = performance.now(); if (!first && now - lastMoveSent < 120) return; lastMoveSent = now;
     atkTarget = 0; const [wx, wy] = W2(mouse.x, mouse.y); send({ t: 'move', x: wx, y: wy });
@@ -287,6 +289,7 @@ const Snd = (() => {
       const pad = touchMode ? 8 : 0; if (mouse.x > sx - w / 2 - pad && mouse.x < sx + w / 2 + pad && mouse.y > sy - h - pad && mouse.y < sy + 4 + pad) { const d = Math.hypot(mouse.x - sx, mouse.y - (sy - h / 2)); if (d < best) { best = d; hover = { mon: m }; } }
     }
     if (hover) return;
+    for (const n of NPCS) { const [nx, ny] = S(town.x + n.ox, town.y + n.oy); if (Math.abs(mouse.x - nx) < 14 + (touchMode ? 8 : 0) && mouse.y > ny - 36 && mouse.y < ny + 6) { hover = { npc: n }; return; } }
     for (const d of drops) { const [sx, sy] = S(d.x, d.y); if (Math.abs(mouse.x - sx) < (touchMode ? 20 : 14) && mouse.y > sy - 16 && mouse.y < sy + 6) { hover = { drop: d }; return; } }
   }
 
@@ -331,15 +334,18 @@ const Snd = (() => {
     }
     // campfire base + drops (ground layer)
     const [fx0, fy0] = S(town.x, town.y);
+    for (let i = corpses.length - 1; i >= 0; i--) { const c = corpses[i]; c.t += dt; if (c.t > 9) { corpses.splice(i, 1); continue; } const im = Sprites.mon[c.ty][0], [sx, sy] = S(c.x, c.y); ctx.globalAlpha = Math.min(0.55, (9 - c.t) / 4); ctx.drawImage(im, sx - im.width / 2, sy - im.height * 0.28, im.width, im.height * 0.28 + 2, sx - im.width / 2, sy - im.height * 0.28 + 4, im.width, im.height * 0.28 + 2); ctx.globalAlpha = 1; }
     for (const d of drops) { const [sx, sy] = S(d.x, d.y); const img = Sprites.dropIcon(dropKind(d), d.r), bob = Math.sin(tNow * 3 + d.id) * 1; ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(sx, sy, 5, 2, 0, 0, 6.3); ctx.fill(); ctx.drawImage(img, sx - 7, sy - 12 + bob); if (d.r !== 'normal') { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(tNow * 5); ctx.fillStyle = RCOL[d.r]; ctx.fillRect(sx - 1, sy - 17 + bob, 2, 2); ctx.globalAlpha = 1; } }
     for (const m of monsters.values()) objs.push({ d: m.dx + m.dy, mon: m });
     updateZone();
     for (const p of players.values()) objs.push({ d: p.dx + p.dy, pl: p });
     objs.push({ d: town.x + town.y + 0.2, fire: true });
+    for (const n of NPCS) objs.push({ d: town.x + n.ox + town.y + n.oy, npc: n });
     for (const [ox, oy] of TORCHES) objs.push({ d: town.x + ox + town.y + oy, torch: [town.x + ox, town.y + oy] });
     objs.sort((a, b) => a.d - b.d);
     for (const o of objs) {
       if (o.t) { const img = o.t === 1 ? Sprites.tree[o.v] : Sprites.rock[o.v % 2]; ctx.drawImage(img, o.sx - img.width / 2, o.sy - img.height + 12); }
+      else if (o.npc) { const n = o.npc, [nx, ny] = S(town.x + n.ox, town.y + n.oy), img = Sprites.humanFrames(n.hue, '', n.a, n.h)[0]; drawSprite(img, nx, ny, n.ox > 0); text(n.n, nx, ny - 36, hover && hover.npc === n ? '#ffffff' : '#9fe0a0'); }
       else if (o.fire) drawFire(fx0, fy0);
       else if (o.torch) { const [tsx, tsy] = S(o.torch[0], o.torch[1]); drawTorch(tsx, tsy); }
       else if (o.mon) {
@@ -347,7 +353,7 @@ const Snd = (() => {
         if (m.slow) { ctx.fillStyle = '#9fe0ff55'; ctx.fillRect(sx - 6, sy - img.height * 0.5, 12, 8); }
       } else if (o.pl) {
         const p = o.pl, [sx, sy] = S(p.dx, p.dy); if (p.dead) { ctx.globalAlpha = 0.4; }
-        const fr = Sprites.humanFrames(p.hue, p.w || ''), img = fr[p.a ? 3 : p.mv ? 1 + (Math.floor(tNow * 8) % 2) : 0]; drawSprite(img, sx, sy, p.f < 0); ctx.globalAlpha = 1;
+        const fr = Sprites.humanFrames(p.hue, p.w || '', p.ar || '', p.hr || ''), img = fr[p.a ? 3 : p.mv ? 1 + (Math.floor(tNow * 8) % 2) : 0]; drawSprite(img, sx, sy, p.f < 0); ctx.globalAlpha = 1;
       }
     }
     // projectiles
