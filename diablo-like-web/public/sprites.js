@@ -54,6 +54,15 @@ const Sprites = (() => {
     }));
     return boss ? outline(scale(base, 2)) : base;
   }
+  function necro(frame) {
+    return outline(mk(32, 34, (g) => {
+      const bob = (frame === 1 || frame === 2) ? -1 : 0;
+      px(g, 8, 12 + bob, 12, 20, '#3a1f5a'); px(g, 8, 28, 12, 4, '#2a1442'); px(g, 12, 12 + bob, 4, 18, '#5a2f8a'); px(g, 7, 14 + bob, 2, 8, '#2f1850'); px(g, 19, 14 + bob, 2, 8, '#2f1850');
+      px(g, 10, 3 + bob, 9, 9, '#2a1442'); px(g, 11, 5 + bob, 7, 6, '#d9d5c0'); px(g, 12, 7 + bob, 2, 2, '#9cff6a'); px(g, 15, 7 + bob, 2, 2, '#9cff6a');
+      px(g, 22, 4 + bob, 2, 26, '#5a3a1a'); px(g, 20, 2 + bob, 6, 4, '#9cff6a'); px(g, 21, 3 + bob, 4, 2, '#e8ffd0');
+      if (frame === 3) px(g, 26, 6 + bob, 4, 4, '#9cff6a');
+    }));
+  }
   function zombie(frame) {
     return outline(mk(32, 32, (g) => {
       const bob = (frame === 1 || frame === 2) ? -1 : 0, lu = frame === 1 ? 2 : 0, ru = frame === 2 ? 2 : 0;
@@ -87,7 +96,7 @@ const Sprites = (() => {
     }));
   }
   const makeSet = (fn) => [0, 1, 2, 3].map((f) => fn(f));
-  const cache = { human: {}, skeleton: makeSet((f) => skeleton(f, false)), archer: makeSet((f) => skeleton(f, false, true)), zombie: makeSet(zombie), fallen: makeSet(fallen), demon: makeSet(demon), boss: makeSet((f) => skeleton(f, true)) };
+  const cache = { human: {}, skeleton: makeSet((f) => skeleton(f, false)), archer: makeSet((f) => skeleton(f, false, true)), necro: makeSet(necro), zombie: makeSet(zombie), fallen: makeSet(fallen), demon: makeSet(demon), boss: makeSet((f) => skeleton(f, true)) };
   function humanFrames(hue, w) { const k = hue + w; return cache.human[k] || (cache.human[k] = makeSet((f) => human(hue, w, f))); }
 
   // ---- terrain ----
@@ -126,7 +135,7 @@ const Sprites = (() => {
   const dropIcons = {};
   function dropIcon(kind, rarity) {
     const k = kind + rarity; if (dropIcons[k]) return dropIcons[k];
-    const col = rarity === 'rare' ? '#ffe066' : rarity === 'magic' ? '#6f8fff' : '#cfcfcf';
+    const col = rarity === 'unique' ? '#ff9a2a' : rarity === 'rare' ? '#ffe066' : rarity === 'magic' ? '#6f8fff' : '#cfcfcf';
     return dropIcons[k] = outline(mk(14, 14, (g) => {
       if (kind === 'gold') { px(g, 3, 8, 8, 3, '#b8860b'); px(g, 4, 6, 6, 3, '#ffd24a'); px(g, 5, 4, 4, 3, '#ffe88a'); }
       else if (kind === 'potion-hp' || kind === 'potion-mp') { const c = kind === 'potion-hp' ? '#d83a3a' : '#3a6ad8'; px(g, 5, 2, 4, 3, '#8a6a4a'); px(g, 3, 5, 8, 7, c); px(g, 4, 6, 2, 3, '#ffffff66'); }
