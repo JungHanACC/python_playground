@@ -191,7 +191,7 @@ function recalc(p) {
   p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp;
   p.hp = Math.min(p.hp, hp); p.mp = Math.min(p.mp, mp);
 }
-const SKILLS = { 1: { mana: 6, cd: 0.45, lvl: 1 }, 2: { mana: 16, cd: 3, lvl: 3 }, 3: { mana: 9, cd: 1.6, lvl: 5 } };
+const SKILLS = { 1: { mana: 6, cd: 0.45, lvl: 1 }, 2: { mana: 16, cd: 3, lvl: 3 }, 3: { mana: 9, cd: 1.6, lvl: 5 }, 4: { mana: 12, cd: 5, lvl: 7 } };
 let saves = {};
 try { saves = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); } catch (e) { saves = {}; }
 let saveTimer = null;
@@ -213,7 +213,7 @@ function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
   if (c && (!s || c.level >= s.level)) s = c; // browser-held signed save survives server restarts (e.g. free hosting)
   if (s) { for (const it of s.inv) it.id = uid(); for (const k in s.equip) s.equip[k].id = uid(); }
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
@@ -278,6 +278,11 @@ function castSkill(p, n, tx, ty) {
     events.push({ t: 'nova', x: p.x, y: p.y });
     for (const m of [...monsters.values()]) if (dist(m, p) < 3.6) { m.slow = 2.5; hurtMonster(m, Math.round(p.dmg * 1.2 + p.level), p); }
   }
+  if (n === 4) { // blink: teleport up to 6 tiles toward the target, stopping before walls
+    const want = Math.min(6, len); let d = 0; events.push({ t: 'blink', x: p.x, y: p.y });
+    while (d + 0.4 <= want && !solid(p.x + dx * (d + 0.4), p.y + dy * (d + 0.4))) d += 0.4;
+    p.x += dx * d; p.y += dy * d; p.path = null; p.order = null; events.push({ t: 'blink', x: p.x, y: p.y });
+  }
   if (n === 3) {
     events.push({ t: 'cleave', x: p.x, y: p.y });
     for (const m of [...monsters.values()]) if (dist(m, p) < 2.3) hurtMonster(m, Math.round(p.dmg * 1.6), p, true);
@@ -338,6 +343,15 @@ function stepMonster(m) {
     let bd = 7;
     for (const p of players.values()) { if (p.dead || inTown(p)) continue; const d = dist(p, m); if (d < bd) { bd = d; tgt = p; } }
     if (tgt) m.target = tgt.id;
+  }
+  if (m.type === 'boss' && tgt) { // telegraphed slam + enrage phase
+    const bd = dist(tgt, m);
+    if (m.slamT > 0) { m.slamT -= DT; if (m.slamT <= 0) { for (const q of players.values()) if (!q.dead && dist(q, m.slamPos) < 3.2) hurtPlayer(q, m.dmg * 1.8, m); events.push({ t: 'slam', x: m.slamPos.x, y: m.slamPos.y }); } }
+    else { m.slamCd = (m.slamCd === undefined ? 4 : m.slamCd) - DT; if (m.slamCd <= 0 && bd < 9) { m.slamCd = m.enraged ? 4.5 : 7; m.slamT = 1.3; m.slamPos = { x: tgt.x, y: tgt.y }; m.atk = 0.4; events.push({ t: 'warn', x: tgt.x, y: tgt.y, r: 3.2, d: 1.3 }); } }
+    if (!m.enraged && m.hp < m.maxhp * 0.5) {
+      m.enraged = true; m.spd *= 1.3; m.acd *= 0.8; broadcastChat(null, `${m.name}가 분노했습니다!`);
+      for (let i = 0; i < 4; i++) { const sp = { x: m.x + rnd() * 4 - 2, y: m.y + rnd() * 4 - 2 }; if (solid(sp.x, sp.y)) continue; const q = spawnMonster(sp, 'skeleton'); q.minionOf = m.id; q.elite = false; q.target = m.target; q.xp = Math.round(q.xp / 3); }
+    }
   }
   const spd = m.spd * (m.slow > 0 ? 0.4 : 1) * DT;
   if (tgt) {
@@ -401,7 +415,7 @@ setInterval(() => {
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
       t: 's', tick: tickN,
-      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
+      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '' });
