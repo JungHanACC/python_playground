@@ -12,7 +12,7 @@ const SAVE_FILE = path.join(__dirname, '..', 'data', 'saves.json');
 const W = 80, H = 80;
 const TOWN = { x: 40.5, y: 40.5 }, TOWN_R = 8;
 const TICK = 20, DT = 1 / TICK;
-const INV_MAX = 24;
+const INV_MAX = 24, MAX_PLAYERS = parseInt(process.env.MAX_PLAYERS, 10) || 100, MAX_SAVES = 3000;
 const SAVE_SECRET = process.env.SAVE_SECRET || 'dark-pixel-online-demo-secret';
 const signSave = (data) => crypto.createHmac('sha256', SAVE_SECRET).update(data).digest('hex');
 const VIEW_R = 26;
@@ -195,7 +195,7 @@ const SKILLS = { 1: { mana: 6, cd: 0.45, lvl: 1 }, 2: { mana: 16, cd: 3, lvl: 3 
 let saves = {};
 try { saves = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); } catch (e) { saves = {}; }
 let saveTimer = null;
-function writeSaves() { saveTimer = null; try { fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true }); fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(saves)); fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE); } catch (e) { console.error('save failed', e.message); } }
+function writeSaves() { saveTimer = null; const names = Object.keys(saves); if (names.length > MAX_SAVES) { names.sort((a, b) => saves[a].level - saves[b].level).slice(0, names.length - MAX_SAVES).forEach((n) => { if (![...players.values()].some((q) => q.name === n)) delete saves[n]; }); } try { fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true }); fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(saves)); fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE); } catch (e) { console.error('save failed', e.message); } }
 function savePlayer(p) {
   saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, quest: p.quest }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
   const data = JSON.stringify({ name: p.name, ...saves[p.name] }); send(p, { t: 'save', data, sig: signSave(data) });
@@ -418,7 +418,7 @@ setInterval(() => {
       me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], ev: ev.filter(near),
     };
-    for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '' });
+    for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
     for (const m of monsters.values()) if (near(m)) st.m.push({ id: m.id, ty: m.type, n: m.name, l: m.lvl, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, mh: m.maxhp, f: m.face, a: m.atk > 0 ? 1 : 0, sl: m.slow > 0 ? 1 : 0, aggro: m.target ? 1 : 0, e: m.elite ? 1 : 0 });
     for (const d of drops.values()) if (near(d)) st.d.push({ id: d.id, x: +d.x.toFixed(2), y: +d.y.toFixed(2), n: d.item.name, r: d.item.rarity, ty: d.item.type, sl: d.item.slot || d.item.kind || '' });
     for (const pr of projectiles) if (near(pr)) st.pr.push({ x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), vx: pr.vx, vy: pr.vy, h: pr.hostile ? 1 : 0 });
@@ -459,6 +459,7 @@ wss.on('connection', (ws) => {
         if (msg.token && q.token === msg.token) { savePlayer(q); players.delete(q.id); try { q.ws.terminate(); } catch (e) {} } // same browser reconnecting: take over the stale session
         else return ws.send(JSON.stringify({ t: 'err', text: '이미 접속 중인 이름입니다.', dup: true }));
       }
+      if (players.size >= MAX_PLAYERS) return ws.send(JSON.stringify({ t: 'err', text: '서버가 가득 찼습니다. 잠시 후 다시 시도하세요.' }));
       p = createPlayer(ws, name, msg.save); players.set(p.id, p);
       send(p, { t: 'init', token: p.token, id: p.id, w: W, h: H, map: mapString, town: { x: TOWN.x, y: TOWN.y, r: TOWN_R } });
       sendInv(p); savePlayer(p); log(p, `${name} 님, 환영합니다. 마을 밖으로 나가 몬스터를 처치하세요.`, '#aaddff');
@@ -499,7 +500,7 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text); break; }
+      case 'chat': { const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text); break; }
     }
   });
   ws.on('close', () => {
