@@ -51,7 +51,7 @@ const Snd = (() => {
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
   let pstats = {}, ppts = 0, pskills = {}, pspts = 0;
   let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, lastGold = 0, lastInvN = 0;
-  let fx = [], parts = [], shake = 0, corpses = [];
+  let fx = [], parts = [], shake = 0, corpses = [], amb = [];
   const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
   let touchMode = false, sellMode = false;
@@ -118,7 +118,15 @@ const Snd = (() => {
     for (const id of monsters.keys()) if (!seen.has(id)) monsters.delete(id);
     drops = m.d; projs = m.pr; projT = performance.now();
     for (const e of m.ev) onEvent(e);
+    if (monsters.size && [...monsters.values()].some((q) => q.aggro)) hint('fight', '몬스터를 탭하면 공격합니다. 아래 스킬 버튼도 써 보세요!');
+    if (drops.length) hint('loot', '바닥의 아이템을 탭하면 주울 수 있습니다. (골드는 가까이 가면 자동)');
+    if (me.hp < me.maxhp * 0.35 && me.maxhp > 1) hint('lowhp', '체력이 낮습니다! 🍷 포션을 쓰거나 🏠로 마을에 귀환하세요.');
+    if (me.lvl > 1) hint('lvl', '레벨 업! 🎒를 열어 능력치·스킬 포인트를 분배하세요.');
     updateHud();
+  }
+  function hint(key, text) {
+    try { const seenH = JSON.parse(localStorage.getItem('dpo-hints') || '{}'); if (seenH[key] || $('hint').dataset.busy) return; seenH[key] = 1; localStorage.setItem('dpo-hints', JSON.stringify(seenH)); } catch (e) { return; }
+    const h = $('hint'); h.textContent = '💡 ' + text; h.style.opacity = 1; h.dataset.busy = '1'; setTimeout(() => { h.style.opacity = 0; delete h.dataset.busy; }, 6000);
   }
   function onEvent(e) {
     if (Math.hypot(e.x - me.x, e.y - me.y) < 14) Snd.ev(e);
@@ -410,7 +418,16 @@ const Snd = (() => {
     for (const [ox, oy] of TORCHES) { const [tx2, ty2] = S(town.x + ox, town.y + oy); if (tx2 > -60 && tx2 < VW + 60 && ty2 > -60 && ty2 < VH + 60) glow(tx2, ty2 - 26, 70 + Math.sin(tNow * 8 + tx2) * 3, 0.85); }
     for (const pr of projs) { if (pr.h) continue; const [sx, sy] = S(pr.x, pr.y); glow(sx, sy - 10, 60, 0.9); }
     for (const f of fx) if (f.k === 'nova' || f.k === 'lvl') { const [sx, sy] = S(f.x, f.y); glow(sx, sy - 10, 80, 0.7); }
-    ctx.drawImage(light, -8, -8, VW + 16, VH + 16); ctx.restore();
+    ctx.drawImage(light, -8, -8, VW + 16, VH + 16);
+    // ambient motes: fireflies in the forest, dust on the wastes, embers in hell
+    const az = zone[Math.min(H - 1, Math.max(0, Math.floor(cam.y))) * W + Math.min(W - 1, Math.max(0, Math.floor(cam.x)))];
+    if (az > 0 && amb.length < 26 && Math.random() < 0.5) amb.push({ x: cam.x + (Math.random() - .5) * 22, y: cam.y + (Math.random() - .5) * 22, z: Math.random() * 18 + 2, vx: (Math.random() - .5) * 0.5, vy: (Math.random() - .5) * 0.5, vz: az === 3 ? 6 + Math.random() * 8 : (Math.random() - .5) * 3, t: 0, life: 3 + Math.random() * 4, z0: az, ph: Math.random() * 6 });
+    for (let i = amb.length - 1; i >= 0; i--) {
+      const a = amb[i]; a.t += dt; if (a.t > a.life || Math.hypot(a.x - cam.x, a.y - cam.y) > 16) { amb.splice(i, 1); continue; }
+      a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt; const [sx, sy] = S(a.x, a.y), u = a.t / a.life, al = Math.sin(u * Math.PI) * (a.z0 === 1 ? 0.5 + 0.5 * Math.sin(tNow * 4 + a.ph) : 0.7);
+      ctx.globalAlpha = Math.max(0, al); ctx.fillStyle = a.z0 === 1 ? '#d8ff7a' : a.z0 === 2 ? '#d9c79a' : (a.ph > 3 ? '#ff7a2a' : '#8a8088'); ctx.fillRect(sx, sy - a.z, a.z0 === 1 ? 2 : 1, a.z0 === 1 ? 2 : 1); ctx.globalAlpha = 1;
+    }
+    ctx.restore();
     // overlays: names, hp bars, damage text
     for (const m of monsters.values()) {
       const [sx, sy] = S(m.dx, m.dy), img = monImg(m), isH = hover && hover.mon === m;
