@@ -228,7 +228,7 @@ const Snd = (() => {
     }
     const sk = $('skrows'); sk.textContent = ''; $('spts').textContent = pspts > 0 ? `남은 포인트 ${pspts}` : '';
     for (const [n, ic, nm, ds] of [[1, '🔥', '파이어볼', '피해 +15%/레벨'], [2, '❄️', '프로스트 노바', '피해·범위 증가'], [3, '⚔️', '회전 베기', '피해·범위 증가'], [4, '✨', '순간이동', '거리↑ 쿨타임↓']]) {
-      const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = ic + ' ' + nm; b.style.width = '104px'; const v = document.createElement('span'); v.textContent = 'Lv.' + (pskills[n] || 1) + (me.lvl < SKLV[n - 1] ? ` (캐릭터 Lv${SKLV[n - 1]}부터)` : ''); v.style.width = '44px'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
+      const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = ic + ' ' + nm; b.style.width = '104px'; const v = document.createElement('span'); v.textContent = 'Lv.' + (pskills[n] || 1) + (me.lvl < SKLV[n - 1] ? ` 🔒${SKLV[n - 1]}` : ''); v.style.width = '60px'; v.style.whiteSpace = 'nowrap'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
       if (pspts > 0 && (pskills[n] || 1) < 10) { const bt = document.createElement('button'); bt.textContent = '+'; bt.onclick = () => send({ t: 'skup', n }); r.appendChild(bt); } sk.appendChild(r);
     }
     $('stats').textContent = `공격력 ${pdmg} · 방어력 ${pdef} · 체력 ${me.maxhp} · 마나 ${me.maxmp} · 치명타 ${pcrit}% · 흡혈 ${pls}%`;
