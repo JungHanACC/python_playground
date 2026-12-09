@@ -169,34 +169,50 @@ const Snd = (() => {
   const ICON = { weapon: '🗡️', helm: '⛑️', armor: '🦺', boots: '🥾', ring: '💍' };
   const SLOTN = { weapon: '무기', helm: '투구', armor: '갑옷', boots: '신발', ring: '반지' };
   const RCOL = { normal: '#e0e0e0', magic: '#7f9fff', rare: '#ffe066', unique: '#ff9a2a' };
+  let tapSel = null;
+  const score = (it) => (it.dmg || 0) * 2 + (it.def || 0) * 1.5 + (it.hp || 0) / 5 + (it.mp || 0) / 8 + (it.crit || 0) * 1.5 + (it.ls || 0) * 2;
+  const isUpgrade = (it) => it && it.type === 'gear' && (!equip[it.slot] || score(it) > score(equip[it.slot]) + 0.5);
   function tipFor(it) {
     const t = $('tip'); t.textContent = '';
     const add = (txt, col) => { const d = document.createElement('div'); d.textContent = txt; if (col) d.style.color = col; t.appendChild(d); };
     add(it.name, RCOL[it.rarity]);
     if (it.type === 'potion') add((it.kind === 'hp' ? '체력' : '마나') + ' ' + it.amt + ' 회복', '#9ad');
-    else { add(SLOTN[it.slot] + ' · 아이템 레벨 ' + it.ilvl, '#998'); if (it.dmg) add('공격력 +' + it.dmg, '#9d9'); if (it.def) add('방어력 +' + it.def, '#9d9'); if (it.hp) add('체력 +' + it.hp, '#9d9'); if (it.crit) add('치명타 확률 +' + it.crit + '%', '#9d9'); if (it.ls) add('생명력 흡수 ' + it.ls + '%', '#9d9'); if (it.mp) add('마나 +' + it.mp, '#9d9'); }
+    else {
+      add(SLOTN[it.slot] + ' · 아이템 레벨 ' + it.ilvl, '#998');
+      const eq = equip[it.slot] && equip[it.slot] !== it ? equip[it.slot] : null;
+      for (const [k, nm, suf] of [['dmg', '공격력', ''], ['def', '방어력', ''], ['hp', '체력', ''], ['mp', '마나', ''], ['crit', '치명타 확률', '%'], ['ls', '생명력 흡수', '%']]) {
+        const v = it[k] || 0, o = eq ? (eq[k] || 0) : 0; if (!v && !o) continue;
+        const d = document.createElement('div'); d.textContent = `${nm} +${v}${suf}`; d.style.color = '#9d9';
+        if (eq && v !== o) { const c = document.createElement('span'); c.textContent = `  ${v > o ? '▲' : '▼'}${Math.abs(v - o)}`; c.style.color = v > o ? '#5f5' : '#f66'; d.appendChild(c); }
+        t.appendChild(d);
+      }
+      if (eq) add('— 착용 중: ' + eq.name, '#8a7a5a');
+    }
     return t;
   }
   function itemEl(it, onclick, oncontext) {
     const d = document.createElement('div'); d.className = 'it ' + (it ? it.rarity : 'empty');
     if (it) {
       d.textContent = it.type === 'potion' ? (it.kind === 'hp' ? '🍷' : '🧪') : ICON[it.slot];
-      d.onclick = onclick; d.oncontextmenu = (e) => { e.preventDefault(); oncontext && oncontext(); };
+      d.onclick = (e) => { // touch: first tap previews (tooltip with comparison), second tap equips/uses
+        if (document.body.classList.contains('touch') && !sellMode && tapSel !== it.id) { tapSel = it.id; const t = tipFor(it); t.style.display = 'block'; const r = d.getBoundingClientRect(); t.style.left = Math.max(4, Math.min(innerWidth - 240, r.left - 60)) + 'px'; t.style.top = Math.max(4, r.top - t.offsetHeight - 6) + 'px'; return; }
+        tapSel = null; onclick(e);
+      }; d.oncontextmenu = (e) => { e.preventDefault(); oncontext && oncontext(); };
       d.onmouseenter = () => { const t = tipFor(it); t.style.display = 'block'; };
       d.onmousemove = (e) => { const t = $('tip'); t.style.left = Math.min(innerWidth - 240, e.clientX + 14) + 'px'; t.style.top = Math.max(4, e.clientY - 10) + 'px'; };
-      d.onmouseleave = () => { $('tip').style.display = 'none'; };
+      d.onmouseleave = () => { if (tapSel !== it.id) $('tip').style.display = 'none'; };
     }
     return d;
   }
   function renderPanel() {
-    $('tip').style.display = 'none';
+    $('tip').style.display = 'none'; tapSel = null;
     $('gold').textContent = '💰 ' + gold;
     const eq = $('equip'); eq.textContent = '';
     for (const s of ['weapon', 'helm', 'armor', 'boots', 'ring']) {
       const it = equip[s], el = itemEl(it, () => send({ t: 'unequip', slot: s })); if (!it) { el.textContent = SLOTN[s]; } eq.appendChild(el);
     }
     const iv = $('inv'); iv.textContent = '';
-    for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; }
+    for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; else if (isUpgrade(it)) { const u = document.createElement('span'); u.textContent = '▲'; u.style.cssText = 'position:absolute;top:0;right:2px;color:#5f5;font-size:12px;font-weight:bold;text-shadow:1px 1px #000'; iv.lastChild.appendChild(u); } }
     const sr = $('statrows'); sr.textContent = ''; $('pts').textContent = ppts > 0 ? `남은 포인트 ${ppts}` : ''; $('btnInv').classList.toggle('badge', ppts > 0 || pspts > 0);
     for (const [k, nm, ds] of [['str', '힘', '공격력'], ['dex', '민첩', '방어·치명·공속'], ['vit', '체력', '최대 체력'], ['ene', '에너지', '최대 마나']]) {
       const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = nm; const v = document.createElement('span'); v.textContent = pstats[k] || 0; v.style.width = '28px'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
@@ -230,6 +246,7 @@ const Snd = (() => {
     const c = document.createElement('div'); c.style.cssText = 'margin-top:8px;color:#8a7a5a;font-size:11px'; c.textContent = '(탭하여 닫기)'; r.appendChild(c); r.style.display = 'block';
   }
   $('rank').onclick = () => { $('rank').style.display = 'none'; }; $('btnRank').onclick = () => send({ t: 'rank' });
+  $('btnSellAll').onclick = () => send({ t: 'sellall' });
   $('btnTown').onclick = () => send({ t: 'town' }); $('btnBuyGear').onclick = () => send({ t: 'buygear' });
   $('btnBuyHp').onclick = () => send({ t: 'buy', kind: 'hp' }); $('btnBuyMp').onclick = () => send({ t: 'buy', kind: 'mp' });
   $('btnAtk').addEventListener('pointerdown', (e) => { e.preventDefault(); if (me.dead) return; let best = null, bd = 9; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } } if (best) { atkTarget = best.id; send({ t: 'attack', id: best.id }); } });

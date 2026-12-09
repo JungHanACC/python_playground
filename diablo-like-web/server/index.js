@@ -494,6 +494,11 @@ wss.on('connection', (ws) => {
         events.push({ t: 'heal', x: p.x, y: p.y, k: it.kind }); p.dirty = true; break;
       }
       case 'drop': { const it = p.inv[msg.idx | 0]; if (it) { p.inv.splice(msg.idx | 0, 1); addDrop(p.x, p.y, it); p.dirty = true; } break; }
+      case 'sellall': {
+        if (!inTown(p)) { log(p, '마을 안에서만 판매할 수 있습니다.', '#ff8855'); break; }
+        let total = 0, n = 0; p.inv = p.inv.filter((it) => { if (it.type === 'gear' && it.rarity === 'normal') { total += Math.max(1, Math.round(it.ilvl * 4)); n++; return false; } return true; });
+        p.gold += total; log(p, n ? `일반 장비 ${n}개 판매 (+${total} 골드)` : '판매할 일반 장비가 없습니다.', '#ffd24a'); p.dirty = true; savePlayer(p); break;
+      }
       case 'sell': { const it = p.inv[msg.idx | 0]; if (it && inTown(p)) { const v = it.type === 'potion' ? 5 : Math.max(1, Math.round(it.ilvl * 4 * (it.rarity === 'unique' ? 15 : it.rarity === 'rare' ? 5 : it.rarity === 'magic' ? 2 : 1))); p.inv.splice(msg.idx | 0, 1); p.gold += v; log(p, `${it.name} 판매 (+${v} 골드)`, '#ffd24a'); p.dirty = true; savePlayer(p); } else if (it) log(p, '마을 안에서만 판매할 수 있습니다.', '#ff8855'); break; }
       case 'buy': { if (!inTown(p)) { log(p, '마을 안에서만 구매할 수 있습니다.', '#ff8855'); break; } const cost = 25; if (p.gold < cost) { log(p, '골드가 부족합니다.', '#ff8855'); break; } if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); break; }
         p.gold -= cost; const pot = genPotion(p.level); pot.kind = msg.kind === 'mp' ? 'mp' : 'hp'; pot.name = pot.kind === 'hp' ? 'Healing Potion' : 'Mana Potion'; pot.amt = 40 + p.level * 12; p.inv.push(pot); p.dirty = true; savePlayer(p); break; }
