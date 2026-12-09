@@ -217,7 +217,7 @@ function createPlayer(ws, name, blob) {
   const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
-function send(p, msg) { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
+function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(msg); stats.bytes += str.length; p.ws.send(str); } }
 function log(p, text, color) { send(p, { t: 'log', text, color }); }
 function sendInv(p) { send(p, { t: 'inv', inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
 function gainXp(p, amt) {
@@ -409,14 +409,20 @@ function stepProjectiles() {
 }
 
 let tickN = 0;
+const SNAP_EVERY = 2; // 스냅샷 10Hz (대역폭 절반). 클라이언트가 보간함
+let evBuf = [];
+const stats = { ms: 0, max: 0, bytes: 0, since: Date.now() };
 setInterval(() => {
+  const t0 = process.hrtime.bigint();
   tickN++;
   for (const p of players.values()) stepPlayer(p);
   for (const m of [...monsters.values()]) stepMonster(m);
   stepProjectiles();
   for (const [id, d] of drops) { d.ttl -= DT; if (d.ttl <= 0) drops.delete(id); }
   // snapshot per player (interest management by radius)
-  const ev = events; events = [];
+  evBuf.push(...events); events = [];
+  if (tickN % SNAP_EVERY === 0) {
+  const ev = evBuf; evBuf = [];
   for (const p of players.values()) {
     if (p.ws.readyState !== 1) continue;
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
@@ -432,7 +438,9 @@ setInterval(() => {
     send(p, st);
     if (p.dirty) { p.dirty = false; sendInv(p); }
   }
+  }
   if (tickN % (TICK * 30) === 0) for (const p of players.values()) savePlayer(p);
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6; stats.ms = stats.ms * 0.95 + ms * 0.05; stats.max = Math.max(stats.max * 0.999, ms);
 }, 1000 / TICK);
 
 // ---------- network ----------
@@ -440,7 +448,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const server = http.createServer((req, res) => {
   let urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
   if (urlPath === '/') urlPath = '/index.html';
-  if (urlPath === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, players: players.size, monsters: monsters.size })); }
+  if (urlPath === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, players: players.size, monsters: monsters.size, tickMsAvg: +stats.ms.toFixed(2), tickMsMax: +stats.max.toFixed(2), kbPerSecOut: +(stats.bytes / 1024 / Math.max(1, (Date.now() - stats.since) / 1000)).toFixed(1) })); }
   const file = path.normalize(path.join(PUBLIC, urlPath));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end('Forbidden'); }
   fs.readFile(file, (err, data) => {
