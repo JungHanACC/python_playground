@@ -174,6 +174,7 @@ function spawnMonster(spot, forceType) {
 })();
 
 // ---------- players ----------
+const skillPoints = (p) => (p.level - 1) - [1, 2, 3, 4].reduce((a, k) => a + p.skills[k] - 1, 0);
 const statPoints = (p) => (p.level - 1) * 5 - p.stats.str - p.stats.dex - p.stats.vit - p.stats.ene;
 const QUESTS = [['skeleton', 8], ['zombie', 8], ['fallen', 10], ['archer', 6], ['any', 30], ['demon', 8], ['necro', 2], ['boss', 1]];
 const questOf = (p) => { const [ty, n] = QUESTS[p.quest.i % QUESTS.length]; return { ty, n: Math.ceil(n * (1 + 0.5 * Math.floor(p.quest.i / QUESTS.length))) }; };
@@ -197,7 +198,7 @@ try { saves = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); } catch (e) { save
 let saveTimer = null;
 function writeSaves() { saveTimer = null; const names = Object.keys(saves); if (names.length > MAX_SAVES) { names.sort((a, b) => saves[a].level - saves[b].level).slice(0, names.length - MAX_SAVES).forEach((n) => { if (![...players.values()].some((q) => q.name === n)) delete saves[n]; }); } try { fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true }); fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(saves)); fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE); } catch (e) { console.error('save failed', e.message); } }
 function savePlayer(p) {
-  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, quest: p.quest }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
+  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, skills: p.skills, quest: p.quest }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
   const data = JSON.stringify({ name: p.name, ...saves[p.name] }); send(p, { t: 'save', data, sig: signSave(data) });
 }
 
@@ -213,12 +214,12 @@ function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
   if (c && (!s || c.level >= s.level)) s = c; // browser-held signed save survives server restarts (e.g. free hosting)
   if (s) { for (const it of s.inv) it.id = uid(); for (const k in s.equip) s.equip[k].id = uid(); }
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
 function log(p, text, color) { send(p, { t: 'log', text, color }); }
-function sendInv(p) { send(p, { t: 'inv', inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls, stats: p.stats, pts: statPoints(p) }); }
+function sendInv(p) { send(p, { t: 'inv', inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
 function gainXp(p, amt) {
   p.xp += amt;
   while (p.xp >= xpNext(p.level)) {
@@ -276,19 +277,19 @@ function castSkill(p, n, tx, ty) {
   if (p.skillCd[n] > 0 || p.mp < sk.mana) return;
   let dx = tx - p.x, dy = ty - p.y; const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
   p.mp -= sk.mana; p.skillCd[n] = sk.cd; p.atk = 0.3; p.face = (dx - dy) >= 0 ? 1 : -1;
-  if (n === 1) { projectiles.push({ id: uid(), x: p.x + dx * .6, y: p.y + dy * .6, vx: dx * 13, vy: dy * 13, life: 1.1, owner: p.id, dmg: Math.round(p.dmg * 1.8 + p.level * 2) }); }
+  if (n === 1) { projectiles.push({ id: uid(), x: p.x + dx * .6, y: p.y + dy * .6, vx: dx * 13, vy: dy * 13, life: 1.1, owner: p.id, dmg: Math.round((p.dmg * 1.8 + p.level * 2) * (1 + 0.15 * (p.skills[1] - 1))) }); }
   if (n === 2) {
     events.push({ t: 'nova', x: p.x, y: p.y });
-    for (const m of [...monsters.values()]) if (dist(m, p) < 3.6) { m.slow = 2.5; hurtMonster(m, Math.round(p.dmg * 1.2 + p.level), p); }
+    for (const m of [...monsters.values()]) if (dist(m, p) < 3.6 + 0.15 * (p.skills[2] - 1)) { m.slow = 2.5; hurtMonster(m, Math.round((p.dmg * 1.2 + p.level) * (1 + 0.15 * (p.skills[2] - 1))), p); }
   }
   if (n === 4) { // blink: teleport up to 6 tiles toward the target, stopping before walls
-    const want = Math.min(6, len); let d = 0; events.push({ t: 'blink', x: p.x, y: p.y });
+    const want = Math.min(6 + 0.5 * (p.skills[4] - 1), len); p.skillCd[4] = Math.max(2.5, 5 - 0.4 * (p.skills[4] - 1)); let d = 0; events.push({ t: 'blink', x: p.x, y: p.y });
     while (d + 0.4 <= want && !solid(p.x + dx * (d + 0.4), p.y + dy * (d + 0.4))) d += 0.4;
     p.x += dx * d; p.y += dy * d; p.path = null; p.order = null; events.push({ t: 'blink', x: p.x, y: p.y });
   }
   if (n === 3) {
     events.push({ t: 'cleave', x: p.x, y: p.y });
-    for (const m of [...monsters.values()]) if (dist(m, p) < 2.3) hurtMonster(m, Math.round(p.dmg * 1.6), p, true);
+    for (const m of [...monsters.values()]) if (dist(m, p) < 2.3 + 0.1 * (p.skills[3] - 1)) hurtMonster(m, Math.round(p.dmg * 1.6 * (1 + 0.15 * (p.skills[3] - 1))), p, true);
   }
   p.dirty = true;
 }
@@ -497,6 +498,7 @@ wss.on('connection', (ws) => {
       case 'buy': { if (!inTown(p)) { log(p, '마을 안에서만 구매할 수 있습니다.', '#ff8855'); break; } const cost = 25; if (p.gold < cost) { log(p, '골드가 부족합니다.', '#ff8855'); break; } if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); break; }
         p.gold -= cost; const pot = genPotion(p.level); pot.kind = msg.kind === 'mp' ? 'mp' : 'hp'; pot.name = pot.kind === 'hp' ? 'Healing Potion' : 'Mana Potion'; pot.amt = 40 + p.level * 12; p.inv.push(pot); p.dirty = true; savePlayer(p); break; }
       case 'stat': { const k = msg.k; if (!['str', 'dex', 'vit', 'ene'].includes(k) || statPoints(p) <= 0) break; p.stats[k]++; recalc(p); p.dirty = true; savePlayer(p); break; }
+      case 'skup': { const k = msg.n | 0; if (!SKILLS[k] || skillPoints(p) <= 0 || p.skills[k] >= 10) break; p.skills[k]++; p.dirty = true; savePlayer(p); break; }
       case 'town': if (!inTown(p) && p.recall <= 0) { p.recall = 3; log(p, '3초 후 마을로 귀환합니다... (피격 시 취소)', '#aaddff'); } break;
       case 'buygear': { if (!inTown(p)) { log(p, '마을 안에서만 구매할 수 있습니다.', '#ff8855'); break; } const cost = 40 * p.level; if (p.gold < cost) { log(p, `골드가 부족합니다. (${cost} 필요)`, '#ff8855'); break; } if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); break; }
         p.gold -= cost; const it = genItem(p.level); p.inv.push(it); log(p, `${it.name} 구매`, rarityColor(it.rarity)); p.dirty = true; savePlayer(p); break; }
