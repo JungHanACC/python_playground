@@ -38,7 +38,7 @@
   #chatlog { height:96px; overflow:hidden; font-size:12px; background:#0008; padding:3px; display:flex; flex-direction:column; justify-content:flex-end; pointer-events:none; }
   #chatin { width:100%; background:#0b0806; border:1px solid var(--edge); color:#e8dcc0; font:inherit; font-size:12px; padding:3px; display:none; user-select:text; }
   #mini { position:absolute; top:8px; right:8px; border:3px solid var(--edge); background:#000a; image-rendering:pixelated; width:160px; height:160px; }
-  #panel { position:absolute; top:176px; right:8px; width:310px; background:var(--panel); border:3px solid var(--edge); padding:8px; display:none; font-size:13px; box-shadow:0 0 18px #000; }
+  #panel { max-height:calc(100vh - 190px); overflow-y:auto; touch-action:pan-y; position:absolute; top:176px; right:8px; width:310px; background:var(--panel); border:3px solid var(--edge); padding:8px; display:none; font-size:13px; box-shadow:0 0 18px #000; }
   #panel h3 { margin:0 0 6px; color:var(--gold); font-size:14px; border-bottom:1px solid var(--edge); padding-bottom:3px; }
   #equip { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; margin-bottom:8px; }
   #inv { display:grid; grid-template-columns:repeat(6,44px); gap:3px; }
@@ -129,6 +129,7 @@
     <button id="btnBuyGear" class="sb" style="width:100%;margin-top:4px">🛒 무작위 장비 구매 (40💰 × 레벨)</button>
     <div style="font-size:11px;color:#8a7a5a">포션 구매는 마을 안에서만 가능</div>
     <button id="btnRank" class="sb" style="width:100%;margin-top:4px">🏆 랭킹 / 접속자 보기</button>
+    <button id="btnSellAll" class="sb" style="width:100%;margin-top:4px">🪙 일반(흰색) 장비 모두 판매 (마을)</button>
     <button id="btnSell" style="margin-top:6px;width:100%;background:#2a1a10;border:1px solid var(--edge);color:#e8dcc0;padding:6px;font:inherit;font-size:12px">판매/버리기 모드</button>
     <div id="stats"></div>
   </div>
