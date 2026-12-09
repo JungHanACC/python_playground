@@ -161,7 +161,7 @@ function spawnMonster(spot, forceType) {
   const def = MDEF[type];
   const lvl = type === 'boss' ? 14 : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
-  m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && rnd() < 0.08;
+  m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) { m.name = '챔피언 ' + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3; }
   m.hp = m.maxhp; monsters.set(m.id, m); return m;
 }

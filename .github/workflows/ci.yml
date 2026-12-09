@@ -1,0 +1,28 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: diablo-like-web
+        run: npm ci
+      - name: Syntax check
+        working-directory: diablo-like-web
+        run: |
+          node --check server/index.js
+          node --check public/game.js
+          node --check public/sprites.js
+      - name: Start server and run smoke test
+        working-directory: diablo-like-web
+        run: |
+          PORT=3111 node server/index.js &
+          sleep 2
+          PORT=3111 npm test
