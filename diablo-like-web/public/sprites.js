@@ -99,6 +99,8 @@ const Sprites = (() => {
   }
   const makeSet = (fn) => [0, 1, 2, 3].map((f) => fn(f));
   const cache = { human: {}, skeleton: makeSet((f) => skeleton(f, false)), archer: makeSet((f) => skeleton(f, false, true)), necro: makeSet(necro), zombie: makeSet(zombie), fallen: makeSet(fallen), demon: makeSet(demon), boss: makeSet((f) => skeleton(f, true)) };
+  const tint = (cv, col) => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(cv, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); return c; };
+  cache.boss2 = cache.boss.map((cv) => tint(cv, 'rgba(150,40,220,0.55)'));
   function humanFrames(hue, w, a = '', h = '') { const k = hue + '|' + w + '|' + a + '|' + h; return cache.human[k] || (cache.human[k] = makeSet((f) => human(hue, w, a, h, f))); }
 
   // ---- terrain ----
