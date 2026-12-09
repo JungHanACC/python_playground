@@ -131,7 +131,7 @@ const Snd = (() => {
   function onEvent(e) {
     if (Math.hypot(e.x - me.x, e.y - me.y) < 14) Snd.ev(e);
     switch (e.t) {
-      case 'dmg': fx.push({ k: 'txt', x: e.x, y: e.y, t: 0, life: 0.9, text: String(e.v), col: e.k === 'p' ? '#ff4a4a' : e.crit ? '#ffe14a' : '#ffffff', big: e.crit }); burst(e.x, e.y, 5, e.k === 'p' ? '#c02020' : '#d8d0b0', 8); break;
+      case 'dmg': if (e.k === 'p' && Math.hypot(e.x - me.x, e.y - me.y) < 1.5) { shake = Math.max(shake, Math.min(5, 1.5 + e.v / Math.max(1, me.maxhp) * 12)); if (navigator.vibrate) try { navigator.vibrate(30); } catch (er) {} } fx.push({ k: 'txt', x: e.x, y: e.y, t: 0, life: 0.9, text: String(e.v), col: e.k === 'p' ? '#ff4a4a' : e.crit ? '#ffe14a' : '#ffffff', big: e.crit }); burst(e.x, e.y, 5, e.k === 'p' ? '#c02020' : '#d8d0b0', 8); break;
       case 'nova': fx.push({ k: 'nova', x: e.x, y: e.y, t: 0, life: 0.55 }); break;
       case 'warn': fx.push({ k: 'warn', x: e.x, y: e.y, r: e.r, t: 0, life: e.d }); break;
       case 'slam': burst(e.x, e.y, 40, '#a8603a', 30, 6); shake = 6; break;
