@@ -227,7 +227,7 @@ function gainXp(p, amt) {
     p.dirty = true;
   }
 }
-function broadcastChat(from, text) { const msg = { t: 'chat', from, text }; for (const p of players.values()) send(p, msg); }
+function broadcastChat(from, text, id) { const msg = { t: 'chat', from, text, id }; for (const p of players.values()) send(p, msg); }
 
 function hurtPlayer(p, raw, m) {
   if (p.dead || inTown(p)) return;
@@ -242,6 +242,7 @@ function hurtPlayer(p, raw, m) {
 }
 function hurtMonster(m, dmg, p, crit) {
   if (m.hp <= 0) return;
+  (m.hit || (m.hit = new Set())).add(p.id);
   m.hp -= dmg; events.push({ t: 'dmg', x: m.x, y: m.y, v: dmg, k: 'm', crit: !!crit });
   if (p.ls && !p.dead) p.hp = Math.min(p.maxhp, p.hp + Math.max(0, Math.round(dmg * p.ls / 100)));
   if (!m.target) m.target = p.id;
@@ -250,7 +251,9 @@ function hurtMonster(m, dmg, p, crit) {
 function killMonster(m, p) {
   monsters.delete(m.id);
   events.push({ t: 'die', x: m.x, y: m.y, type: m.type });
-  gainXp(p, Math.max(1, Math.round(m.xp * (p.level > m.lvl + 5 ? 0.4 : 1)))); questKill(p, m);
+  m.hit = m.hit || new Set(); m.hit.add(p.id); // everyone who helped (within range) shares the kill
+  const team = [...m.hit].map((id) => players.get(id)).filter((q) => q && dist(q, m) < 22);
+  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); }
   const boss = m.type === 'boss';
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
   addDrop(m.x, m.y, { id: uid(), type: 'gold', amt: gold, name: gold + ' 골드', rarity: 'normal' });
@@ -392,7 +395,10 @@ function stepProjectiles() {
       for (const m of monsters.values()) {
         if (Math.hypot(m.x - pr.x, m.y - pr.y) < 0.7) {
           const owner = players.get(pr.owner);
-          if (owner) hurtMonster(m, Math.round(pr.dmg * (0.85 + rnd() * 0.3)), owner, false);
+          if (owner) {
+            hurtMonster(m, Math.round(pr.dmg * (0.85 + rnd() * 0.3)), owner, false);
+            for (const o of [...monsters.values()]) if (o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 1.6) hurtMonster(o, Math.round(pr.dmg * 0.5), owner, false); // splash
+          }
           events.push({ t: 'boom', x: pr.x, y: pr.y }); dead = true; break;
         }
       }
@@ -500,7 +506,7 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text); break; }
+      case 'chat': { const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
