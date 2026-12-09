@@ -178,6 +178,26 @@ const skillPoints = (p) => (p.level - 1) - [1, 2, 3, 4].reduce((a, k) => a + p.s
 const statPoints = (p) => (p.level - 1) * 5 - p.stats.str - p.stats.dex - p.stats.vit - p.stats.ene;
 const QUESTS = [['skeleton', 8], ['zombie', 8], ['fallen', 10], ['archer', 6], ['any', 30], ['demon', 8], ['necro', 2], ['boss', 1]];
 const questOf = (p) => { const [ty, n] = QUESTS[p.quest.i % QUESTS.length]; return { ty, n: Math.ceil(n * (1 + 0.5 * Math.floor(p.quest.i / QUESTS.length))) }; };
+// ---------- achievements ----------
+const ACH = [
+  { id: 'k1', n: '첫 사냥', d: '몬스터 1마리 처치', g: 20, ok: (p) => p.ach.kills >= 1 },
+  { id: 'k100', n: '사냥꾼', d: '몬스터 100마리 처치', g: 150, ok: (p) => p.ach.kills >= 100 },
+  { id: 'k500', n: '학살자', d: '몬스터 500마리 처치', g: 600, ok: (p) => p.ach.kills >= 500 },
+  { id: 'el10', n: '정예 사냥꾼', d: '정예 몬스터 10마리 처치', g: 300, ok: (p) => p.ach.elites >= 10 },
+  { id: 'boss', n: '보스 슬레이어', d: '보스 처치', g: 500, ok: (p) => p.ach.bosses >= 1 },
+  { id: 'rare', n: '반짝이는 보물', d: '희귀/유니크 장비 획득', g: 200, ok: (p) => p.ach.rares >= 1 },
+  { id: 'l10', n: '숙련자', d: '레벨 10 달성', g: 200, ok: (p) => p.level >= 10 },
+  { id: 'l20', n: '베테랑', d: '레벨 20 달성', g: 600, ok: (p) => p.level >= 20 },
+  { id: 'rich', n: '부자', d: '골드 2000 보유', g: 300, ok: (p) => p.gold >= 2000 },
+];
+function checkAch(p) {
+  let got = false;
+  for (const a of ACH) if (!p.ach.ids.includes(a.id) && a.ok(p)) {
+    p.ach.ids.push(a.id); p.gold += a.g; got = true;
+    log(p, `🏆 업적 달성: ${a.n} (골드 +${a.g})`, '#ffd24a'); events.push({ t: 'lvl', x: p.x, y: p.y, id: p.id });
+  }
+  if (got) { p.dirty = true; savePlayer(p); }
+}
 function questKill(p, m) {
   if (m.minionOf) return; const q = questOf(p); if (q.ty !== 'any' && q.ty !== m.type) return;
   if (++p.quest.prog < q.n) return;
@@ -198,7 +218,7 @@ try { saves = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); } catch (e) { save
 let saveTimer = null;
 function writeSaves() { saveTimer = null; const names = Object.keys(saves); if (names.length > MAX_SAVES) { names.sort((a, b) => saves[a].level - saves[b].level).slice(0, names.length - MAX_SAVES).forEach((n) => { if (![...players.values()].some((q) => q.name === n)) delete saves[n]; }); } try { fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true }); fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(saves)); fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE); } catch (e) { console.error('save failed', e.message); } }
 function savePlayer(p) {
-  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, skills: p.skills, quest: p.quest }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
+  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, skills: p.skills, quest: p.quest, ach: p.ach }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
   const data = JSON.stringify({ name: p.name, ...saves[p.name] }); send(p, { t: 'save', data, sig: signSave(data) });
 }
 
@@ -210,21 +230,27 @@ function verifySave(blob, name) {
     const d = JSON.parse(blob.data); return d && d.name === name ? d : null;
   } catch (e) { return null; }
 }
+function cleanAch(a) {
+  const o = { kills: 0, elites: 0, bosses: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
+  for (const k of ['kills', 'elites', 'bosses', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
+  if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
+  return o;
+}
 function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
   if (c && (!s || c.level >= s.level)) s = c; // browser-held signed save survives server restarts (e.g. free hosting)
   if (s) { for (const it of s.inv) it.id = uid(); for (const k in s.equip) s.equip[k].id = uid(); }
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(msg); stats.bytes += str.length; p.ws.send(str); } }
 function log(p, text, color) { send(p, { t: 'log', text, color }); }
-function sendInv(p) { send(p, { t: 'inv', inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
+function sendInv(p) { send(p, { t: 'inv', ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
 function gainXp(p, amt) {
   p.xp += amt;
   while (p.xp >= xpNext(p.level)) {
     p.xp -= xpNext(p.level); p.level++; recalc(p); p.hp = p.maxhp; p.mp = p.maxmp;
-    events.push({ t: 'lvl', x: p.x, y: p.y, id: p.id }); log(p, `레벨 업! Lv.${p.level} 달성`, '#ffd24a'); broadcastChat(null, `${p.name} 님이 Lv.${p.level}에 도달했습니다!`);
+    events.push({ t: 'lvl', x: p.x, y: p.y, id: p.id }); log(p, `레벨 업! Lv.${p.level} 달성`, '#ffd24a'); checkAch(p); broadcastChat(null, `${p.name} 님이 Lv.${p.level}에 도달했습니다!`);
     p.dirty = true;
   }
 }
@@ -254,7 +280,7 @@ function killMonster(m, p) {
   events.push({ t: 'die', x: m.x, y: m.y, type: m.type });
   m.hit = m.hit || new Set(); m.hit.add(p.id); // everyone who helped (within range) shares the kill
   const team = [...m.hit].map((id) => players.get(id)).filter((q) => q && dist(q, m) < 22);
-  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); }
+  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') q.ach.bosses++; checkAch(q); } }
   const boss = m.type === 'boss';
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
   addDrop(m.x, m.y, { id: uid(), type: 'gold', amt: gold, name: gold + ' 골드', rarity: 'normal' });
@@ -334,8 +360,8 @@ function stepPlayer(p) {
 }
 function pickUp(p, d) {
   if (d.item.type === 'gold') { p.gold += d.item.amt; log(p, `${d.item.amt} 골드를 주웠습니다.`, '#ffd24a'); }
-  else { if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); return; } p.inv.push(d.item); log(p, `${d.item.name} 획득`, rarityColor(d.item.rarity)); }
-  drops.delete(d.id); sendInv(p); savePlayer(p);
+  else { if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); return; } p.inv.push(d.item); log(p, `${d.item.name} 획득`, rarityColor(d.item.rarity)); if (d.item.rarity === 'rare' || d.item.rarity === 'unique') p.ach.rares++; }
+  drops.delete(d.id); checkAch(p); sendInv(p); savePlayer(p);
 }
 const rarityColor = (r) => r === 'unique' ? '#ff9a2a' : r === 'rare' ? '#ffe066' : r === 'magic' ? '#6f8fff' : '#dddddd';
 
@@ -476,7 +502,7 @@ wss.on('connection', (ws) => {
       }
       if (players.size >= MAX_PLAYERS) return ws.send(JSON.stringify({ t: 'err', text: '서버가 가득 찼습니다. 잠시 후 다시 시도하세요.' }));
       p = createPlayer(ws, name, msg.save); players.set(p.id, p);
-      send(p, { t: 'init', token: p.token, id: p.id, w: W, h: H, map: mapString, town: { x: TOWN.x, y: TOWN.y, r: TOWN_R } });
+      send(p, { t: 'init', achDefs: ACH.map((x) => ({ id: x.id, n: x.n, d: x.d, g: x.g })), token: p.token, id: p.id, w: W, h: H, map: mapString, town: { x: TOWN.x, y: TOWN.y, r: TOWN_R } });
       sendInv(p); savePlayer(p); log(p, `${name} 님, 환영합니다. 마을 밖으로 나가 몬스터를 처치하세요.`, '#aaddff');
       broadcastChat(null, `${name} 님이 접속했습니다. (온라인 ${players.size}명)`);
       return;
