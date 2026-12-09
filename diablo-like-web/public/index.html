@@ -76,7 +76,8 @@
   body.touch #chatbox { left:4px; bottom:84px; width:58%; }
   body.touch #chatlog { height:54px; font-size:10px; }
   body.touch #chatin { font-size:16px; }
-  body.touch #btnSnd { top:4px; right:106px; }
+  body.touch #btnSnd { top:4px; right:106px; } body.touch #btnAuto { top:46px; right:106px; }
+  #btnAuto { opacity:.45 } #btnAuto.on { opacity:1; outline:2px solid #5adf6a }
   body.touch #mini { width:96px; height:96px; top:4px; right:4px; border-width:2px; }
   body.touch #panel { top:104px; left:4px; right:4px; width:auto; max-height:calc(100% - 180px); overflow:auto; touch-action:pan-y; }
   body.touch #inv { grid-template-columns:repeat(6,1fr); }
@@ -98,6 +99,7 @@
   <div id="log"></div>
   <div id="chatbox"><div id="chatlog"></div><input id="chatin" maxlength="120" placeholder="채팅 입력 후 Enter"></div>
   <div id="btnSnd" class="slot" style="position:absolute;top:8px;right:176px;width:34px;height:34px;font-size:16px" title="소리">🔊</div>
+  <div id="btnAuto" class="slot" style="position:absolute;top:8px;right:216px;width:34px;height:34px;font-size:16px" title="자동 포션">🍷</div>
   <canvas id="mini" width="80" height="80"></canvas>
   <div class="orb" id="hpOrb"><div class="fill" id="hpFill"></div><span id="hpTxt"></span></div>
   <div class="orb" id="mpOrb"><div class="fill" id="mpFill"></div><span id="mpTxt"></span></div>
