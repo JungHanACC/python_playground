@@ -473,6 +473,10 @@ const Snd = (() => {
   }
   requestAnimationFrame(frame);
 
+  let autoPot = localStorage.getItem('dpo-autopot') === '1', lastPot = 0;
+  $('btnAuto').classList.toggle('on', autoPot);
+  $('btnAuto').onclick = () => { autoPot = !autoPot; localStorage.setItem('dpo-autopot', autoPot ? '1' : '0'); $('btnAuto').classList.toggle('on', autoPot); addLog(autoPot ? '자동 포션 켜짐 (체력 35% 미만 시)' : '자동 포션 꺼짐', '#9ad'); };
+  setInterval(() => { if (autoPot && joined && me.maxhp > 1 && me.dead <= 0 && me.hp < me.maxhp * 0.35 && inv.some((i) => i.type === 'potion' && i.kind === 'hp') && Date.now() - lastPot > 1500) { lastPot = Date.now(); send({ t: 'potion', kind: 'hp' }); } }, 300);
   $('btnSnd').onclick = () => { Snd.muted = !Snd.muted; $('btnSnd').textContent = Snd.muted ? '🔇' : '🔊'; };
   window.__game = { dropWs: () => ws.close(), rankClick: () => $('btnRank').click(), get state() { return { joined, me, players: players.size, monsters: monsters.size, drops: drops.length, inv, equip, gold, hover }; }, send, S, W2, monsters, players, setSel: (n) => { selSkill = n; } };
 })();
