@@ -151,7 +151,7 @@ let reachable = [];
 (function collectSpots() {
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (!tiles[y * W + x] && Math.hypot(x + .5 - TOWN.x, y + .5 - TOWN.y) > TOWN_R + 3) reachable.push({ x: x + .5, y: y + .5 });
 })();
-function spawnMonster(spot, forceType) {
+function spawnMonster(spot, forceType, variant) {
   const d = Math.hypot(spot.x - TOWN.x, spot.y - TOWN.y);
   let type = forceType;
   if (!type) {
@@ -159,10 +159,11 @@ function spawnMonster(spot, forceType) {
     type = d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.5 ? 'demon' : r < 0.7 ? 'archer' : r < 0.85 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
-  const lvl = type === 'boss' ? 14 : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12);
+  const lvl = type === 'boss' ? (variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
   m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) { m.name = '챔피언 ' + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3; }
+  if (variant) { m.variant = 1; m.name = 'Blood Queen'; m.maxhp = Math.round(m.maxhp * 1.5); m.dmg *= 1.25; m.xp = Math.round(m.xp * 1.5); }
   m.hp = m.maxhp; monsters.set(m.id, m); return m;
 }
 (function populate() {
@@ -170,6 +171,9 @@ function spawnMonster(spot, forceType) {
   let far = reachable[0], fd = 0;
   for (const s of reachable) { const d = Math.hypot(s.x - TOWN.x, s.y - TOWN.y); if (d > fd) { fd = d; far = s; } }
   spawnMonster(far, 'boss');
+  let far2 = reachable[0], fd2 = 0; // 2nd boss: far from town AND from the first boss
+  for (const s of reachable) { const d = Math.hypot(s.x - TOWN.x, s.y - TOWN.y), d1 = Math.hypot(s.x - far.x, s.y - far.y); if (d > 30 && d1 > 35 && d + d1 > fd2) { fd2 = d + d1; far2 = s; } }
+  spawnMonster(far2, 'boss', 1);
   for (let i = 0; i < 3; i++) { let s; do { s = pick(reachable); } while (Math.hypot(s.x - TOWN.x, s.y - TOWN.y) < 24); spawnMonster(s, 'necro'); }
 })();
 
@@ -185,6 +189,7 @@ const ACH = [
   { id: 'k500', n: '학살자', d: '몬스터 500마리 처치', g: 600, ok: (p) => p.ach.kills >= 500 },
   { id: 'el10', n: '정예 사냥꾼', d: '정예 몬스터 10마리 처치', g: 300, ok: (p) => p.ach.elites >= 10 },
   { id: 'boss', n: '보스 슬레이어', d: '보스 처치', g: 500, ok: (p) => p.ach.bosses >= 1 },
+  { id: 'queen', n: '피의 여왕 처치', d: '블러드 퀸 처치', g: 1000, ok: (p) => p.ach.queens >= 1 },
   { id: 'rare', n: '반짝이는 보물', d: '희귀/유니크 장비 획득', g: 200, ok: (p) => p.ach.rares >= 1 },
   { id: 'l10', n: '숙련자', d: '레벨 10 달성', g: 200, ok: (p) => p.level >= 10 },
   { id: 'l20', n: '베테랑', d: '레벨 20 달성', g: 600, ok: (p) => p.level >= 20 },
@@ -231,8 +236,8 @@ function verifySave(blob, name) {
   } catch (e) { return null; }
 }
 function cleanAch(a) {
-  const o = { kills: 0, elites: 0, bosses: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
-  for (const k of ['kills', 'elites', 'bosses', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
+  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
+  for (const k of ['kills', 'elites', 'bosses', 'queens', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
   if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
   return o;
 }
@@ -280,7 +285,7 @@ function killMonster(m, p) {
   events.push({ t: 'die', x: m.x, y: m.y, type: m.type });
   m.hit = m.hit || new Set(); m.hit.add(p.id); // everyone who helped (within range) shares the kill
   const team = [...m.hit].map((id) => players.get(id)).filter((q) => q && dist(q, m) < 22);
-  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') q.ach.bosses++; checkAch(q); } }
+  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant) q.ach.queens++; } checkAch(q); } }
   const boss = m.type === 'boss';
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
   addDrop(m.x, m.y, { id: uid(), type: 'gold', amt: gold, name: gold + ' 골드', rarity: 'normal' });
@@ -289,7 +294,7 @@ function killMonster(m, p) {
   if (rnd() < 0.2) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
   if (m.minionOf) return;
-  setTimeout(() => { const s = boss || m.type === 'necro' ? m.home : pick(reachable); spawnMonster(s, boss ? 'boss' : m.type === 'necro' ? 'necro' : undefined); }, boss ? 120000 : m.type === 'necro' ? 60000 : 18000);
+  setTimeout(() => { const s = boss || m.type === 'necro' ? m.home : pick(reachable); spawnMonster(s, boss ? 'boss' : m.type === 'necro' ? 'necro' : undefined, boss ? m.variant : 0); }, boss ? 120000 : m.type === 'necro' ? 60000 : 18000);
 }
 function addDrop(x, y, item) {
   if (solid(x, y)) { x = Math.floor(x) + .5; y = Math.floor(y) + .5; }
@@ -458,7 +463,7 @@ setInterval(() => {
       p: [], m: [], d: [], pr: [], ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
-    for (const m of monsters.values()) if (near(m)) st.m.push({ id: m.id, ty: m.type, n: m.name, l: m.lvl, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, mh: m.maxhp, f: m.face, a: m.atk > 0 ? 1 : 0, sl: m.slow > 0 ? 1 : 0, aggro: m.target ? 1 : 0, e: m.elite ? 1 : 0 });
+    for (const m of monsters.values()) if (near(m)) st.m.push({ id: m.id, ty: m.type, n: m.name, l: m.lvl, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, mh: m.maxhp, f: m.face, a: m.atk > 0 ? 1 : 0, sl: m.slow > 0 ? 1 : 0, aggro: m.target ? 1 : 0, e: m.elite ? 1 : 0, v: m.variant ? 1 : 0 });
     for (const d of drops.values()) if (near(d)) st.d.push({ id: d.id, x: +d.x.toFixed(2), y: +d.y.toFixed(2), n: d.item.name, r: d.item.rarity, ty: d.item.type, sl: d.item.slot || d.item.kind || '' });
     for (const pr of projectiles) if (near(pr)) st.pr.push({ x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), vx: pr.vx, vy: pr.vy, h: pr.hostile ? 1 : 0 });
     send(p, st);
@@ -474,7 +479,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const server = http.createServer((req, res) => {
   let urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
   if (urlPath === '/') urlPath = '/index.html';
-  if (urlPath === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, players: players.size, monsters: monsters.size, tickMsAvg: +stats.ms.toFixed(2), tickMsMax: +stats.max.toFixed(2), kbPerSecOut: +(stats.bytes / 1024 / Math.max(1, (Date.now() - stats.since) / 1000)).toFixed(1) })); }
+  if (urlPath === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, players: players.size, monsters: monsters.size, bosses: [...monsters.values()].filter((m) => m.type === 'boss').map((m) => ({ n: m.name, lvl: m.lvl, hp: m.maxhp, x: Math.round(m.x), y: Math.round(m.y) })), tickMsAvg: +stats.ms.toFixed(2), tickMsMax: +stats.max.toFixed(2), kbPerSecOut: +(stats.bytes / 1024 / Math.max(1, (Date.now() - stats.since) / 1000)).toFixed(1) })); }
   const file = path.normalize(path.join(PUBLIC, urlPath));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end('Forbidden'); }
   fs.readFile(file, (err, data) => {
