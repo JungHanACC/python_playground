@@ -428,6 +428,11 @@ const Snd = (() => {
       ctx.globalAlpha = Math.max(0, al); ctx.fillStyle = a.z0 === 1 ? '#d8ff7a' : a.z0 === 2 ? '#d9c79a' : (a.ph > 3 ? '#ff7a2a' : '#8a8088'); ctx.fillRect(sx, sy - a.z, a.z0 === 1 ? 2 : 1, a.z0 === 1 ? 2 : 1); ctx.globalAlpha = 1;
     }
     ctx.restore();
+    // low-HP warning: pulsing red vignette (below 30% HP)
+    if (me.maxhp > 1 && me.hp > 0 && me.hp < me.maxhp * 0.3) {
+      const pu = 0.35 + 0.15 * Math.sin(tNow * 6) , g = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.75);
+      g.addColorStop(0, 'rgba(160,0,0,0)'); g.addColorStop(1, `rgba(160,0,0,${pu})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+    }
     // overlays: names, hp bars, damage text
     for (const m of monsters.values()) {
       const [sx, sy] = S(m.dx, m.dy), img = monImg(m), isH = hover && hover.mon === m;
