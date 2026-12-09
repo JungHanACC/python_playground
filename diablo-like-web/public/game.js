@@ -49,7 +49,7 @@ const Snd = (() => {
   let zone = null, variant = null, miniBase = null;
   let me = { x: 40, y: 40, hp: 1, mp: 1, maxhp: 1, maxmp: 1, xp: 0, xpn: 1, lvl: 1, dead: 0, cd: [0, 0, 0] };
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
-  let pstats = {}, ppts = 0;
+  let pstats = {}, ppts = 0, pskills = {}, pspts = 0;
   let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, lastGold = 0, lastInvN = 0;
   let fx = [], parts = [], shake = 0, corpses = [];
   const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
@@ -102,7 +102,7 @@ const Snd = (() => {
       }
       case 's': onState(m); break;
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
-      case 'inv': inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
+      case 'inv': inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'rank': showRank(m); break;
       case 'chat': addChat(m.from, m.text); if (m.id && players.get(m.id)) players.get(m.id).bubble = { text: m.text.length > 34 ? m.text.slice(0, 33) + '…' : m.text, until: performance.now() + 5000 }; break;
@@ -197,10 +197,15 @@ const Snd = (() => {
     }
     const iv = $('inv'); iv.textContent = '';
     for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; }
-    const sr = $('statrows'); sr.textContent = ''; $('pts').textContent = ppts > 0 ? `남은 포인트 ${ppts}` : ''; $('btnInv').classList.toggle('badge', ppts > 0);
+    const sr = $('statrows'); sr.textContent = ''; $('pts').textContent = ppts > 0 ? `남은 포인트 ${ppts}` : ''; $('btnInv').classList.toggle('badge', ppts > 0 || pspts > 0);
     for (const [k, nm, ds] of [['str', '힘', '공격력'], ['dex', '민첩', '방어·치명·공속'], ['vit', '체력', '최대 체력'], ['ene', '에너지', '최대 마나']]) {
       const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = nm; const v = document.createElement('span'); v.textContent = pstats[k] || 0; v.style.width = '28px'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
       if (ppts > 0) { const bt = document.createElement('button'); bt.textContent = '+'; bt.onclick = () => send({ t: 'stat', k }); r.appendChild(bt); } sr.appendChild(r);
+    }
+    const sk = $('skrows'); sk.textContent = ''; $('spts').textContent = pspts > 0 ? `남은 포인트 ${pspts}` : '';
+    for (const [n, ic, nm, ds] of [[1, '🔥', '파이어볼', '피해 +15%/레벨'], [2, '❄️', '프로스트 노바', '피해·범위 증가'], [3, '⚔️', '회전 베기', '피해·범위 증가'], [4, '✨', '순간이동', '거리↑ 쿨타임↓']]) {
+      const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = ic + ' ' + nm; b.style.width = '104px'; const v = document.createElement('span'); v.textContent = 'Lv.' + (pskills[n] || 1) + (me.lvl < SKLV[n - 1] ? ` (캐릭터 Lv${SKLV[n - 1]}부터)` : ''); v.style.width = '44px'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
+      if (pspts > 0 && (pskills[n] || 1) < 10) { const bt = document.createElement('button'); bt.textContent = '+'; bt.onclick = () => send({ t: 'skup', n }); r.appendChild(bt); } sk.appendChild(r);
     }
     $('stats').textContent = `공격력 ${pdmg} · 방어력 ${pdef} · 체력 ${me.maxhp} · 마나 ${me.maxmp} · 치명타 ${pcrit}% · 흡혈 ${pls}%`;
   }
