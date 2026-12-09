@@ -169,6 +169,7 @@ const Snd = (() => {
   const ICON = { weapon: '🗡️', helm: '⛑️', armor: '🦺', boots: '🥾', ring: '💍' };
   const SLOTN = { weapon: '무기', helm: '투구', armor: '갑옷', boots: '신발', ring: '반지' };
   const RCOL = { normal: '#e0e0e0', magic: '#7f9fff', rare: '#ffe066', unique: '#ff9a2a' };
+  let tapSel = null;
   const score = (it) => (it.dmg || 0) * 2 + (it.def || 0) * 1.5 + (it.hp || 0) / 5 + (it.mp || 0) / 8 + (it.crit || 0) * 1.5 + (it.ls || 0) * 2;
   const isUpgrade = (it) => it && it.type === 'gear' && (!equip[it.slot] || score(it) > score(equip[it.slot]) + 0.5);
   function tipFor(it) {
@@ -193,15 +194,18 @@ const Snd = (() => {
     const d = document.createElement('div'); d.className = 'it ' + (it ? it.rarity : 'empty');
     if (it) {
       d.textContent = it.type === 'potion' ? (it.kind === 'hp' ? '🍷' : '🧪') : ICON[it.slot];
-      d.onclick = onclick; d.oncontextmenu = (e) => { e.preventDefault(); oncontext && oncontext(); };
+      d.onclick = (e) => { // touch: first tap previews (tooltip with comparison), second tap equips/uses
+        if (document.body.classList.contains('touch') && !sellMode && tapSel !== it.id) { tapSel = it.id; const t = tipFor(it); t.style.display = 'block'; const r = d.getBoundingClientRect(); t.style.left = Math.max(4, Math.min(innerWidth - 240, r.left - 60)) + 'px'; t.style.top = Math.max(4, r.top - t.offsetHeight - 6) + 'px'; return; }
+        tapSel = null; onclick(e);
+      }; d.oncontextmenu = (e) => { e.preventDefault(); oncontext && oncontext(); };
       d.onmouseenter = () => { const t = tipFor(it); t.style.display = 'block'; };
       d.onmousemove = (e) => { const t = $('tip'); t.style.left = Math.min(innerWidth - 240, e.clientX + 14) + 'px'; t.style.top = Math.max(4, e.clientY - 10) + 'px'; };
-      d.onmouseleave = () => { $('tip').style.display = 'none'; };
+      d.onmouseleave = () => { if (tapSel !== it.id) $('tip').style.display = 'none'; };
     }
     return d;
   }
   function renderPanel() {
-    $('tip').style.display = 'none';
+    $('tip').style.display = 'none'; tapSel = null;
     $('gold').textContent = '💰 ' + gold;
     const eq = $('equip'); eq.textContent = '';
     for (const s of ['weapon', 'helm', 'armor', 'boots', 'ring']) {
