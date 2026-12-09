@@ -105,7 +105,7 @@ const Snd = (() => {
       case 'inv': inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'rank': showRank(m); break;
-      case 'chat': addChat(m.from, m.text); break;
+      case 'chat': addChat(m.from, m.text); if (m.id && players.get(m.id)) players.get(m.id).bubble = { text: m.text.length > 34 ? m.text.slice(0, 33) + '…' : m.text, until: performance.now() + 5000 }; break;
     }
   }
   function onState(m) {
@@ -395,7 +395,7 @@ const Snd = (() => {
       if (m.hp < m.mh || isH || m.ty === 'boss' || m.e) { hpBar(sx, sy - img.height - 4, m.hp / m.mh, m.ty === 'boss' ? 30 : 18); }
       if (isH || m.e) text(m.n, sx, sy - img.height - 8, m.e ? '#7f9fff' : m.ty === 'boss' ? '#ffcf5a' : '#ffb0a0');
     }
-    for (const p of players.values()) { const [sx, sy] = S(p.dx, p.dy); text(p.n, sx, sy - 36, p.id === myId ? '#ffd24a' : '#9fd0ff'); if (p.id !== myId) hpBar(sx, sy - 34 + 2, p.hp / p.mh, 18, '#3cc050'); }
+    for (const p of players.values()) { const [sx, sy] = S(p.dx, p.dy); if (p.bubble && performance.now() < p.bubble.until) { ctx.font = 'bold 8px "Courier New", monospace'; const bw = ctx.measureText(p.bubble.text).width + 8; ctx.fillStyle = '#000d'; ctx.fillRect(sx - bw / 2, sy - 62, bw, 12); ctx.strokeStyle = '#d8b45a'; ctx.strokeRect(sx - bw / 2 + .5, sy - 61.5, bw - 1, 11); text(p.bubble.text, sx, sy - 53, '#ffffff'); } text(p.n, sx, sy - 36, p.id === myId ? '#ffd24a' : '#9fd0ff'); if (p.id !== myId) hpBar(sx, sy - 34 + 2, p.hp / p.mh, 18, '#3cc050'); }
     for (const d of drops) { const [sx, sy] = S(d.x, d.y); if (d.r !== 'normal' || (hover && hover.drop === d) || d.ty === 'potion') text(d.n, sx, sy - 18, RCOL[d.r] || '#fff', 7); }
     for (const f of fx) if (f.k === 'txt') { const [sx, sy] = S(f.x, f.y), u = f.t / f.life; ctx.globalAlpha = 1 - u * u; text(f.text, sx, sy - 30 - u * 22, f.col, f.big ? 12 : 9); ctx.globalAlpha = 1; }
     // minimap
