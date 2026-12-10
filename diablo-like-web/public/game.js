@@ -55,7 +55,7 @@ const Snd = (() => {
   let fx = [], parts = [], shake = 0, corpses = [], amb = [];
   const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
-  let touchMode = false, sellMode = false;
+  let touchMode = false, sellMode = false, stashMode = false, stash = [];
   let mouse = { x: VW / 2, y: VH / 2 }, hover = null, holding = false, lastMoveSent = 0, selSkill = 1, atkTarget = 0;
   const SKCD = [0.45, 3, 1.6, 5], SKLV = [1, 3, 5, 7];
 
@@ -104,7 +104,7 @@ const Snd = (() => {
       }
       case 's': onState(m); break;
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
-      case 'inv': ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
+      case 'inv': stash = m.stash || []; ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'rank': showRank(m); break;
       case 'chat': addChat(m.from, m.text); if (m.id && players.get(m.id)) players.get(m.id).bubble = { text: m.text.length > 34 ? m.text.slice(0, 33) + '…' : m.text, until: performance.now() + 5000 }; break;
@@ -222,12 +222,13 @@ const Snd = (() => {
       const it = equip[s], el = itemEl(it, () => send({ t: 'unequip', slot: s })); if (!it) { el.textContent = SLOTN[s]; } eq.appendChild(el);
     }
     const iv = $('inv'); iv.textContent = '';
-    for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; else if (isUpgrade(it)) { const u = document.createElement('span'); u.textContent = '▲'; u.style.cssText = 'position:absolute;top:0;right:2px;color:#5f5;font-size:12px;font-weight:bold;text-shadow:1px 1px #000'; iv.lastChild.appendChild(u); } }
+    for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => stashMode ? send({ t: 'stash', idx: i }) : sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; else if (isUpgrade(it)) { const u = document.createElement('span'); u.textContent = '▲'; u.style.cssText = 'position:absolute;top:0;right:2px;color:#5f5;font-size:12px;font-weight:bold;text-shadow:1px 1px #000'; iv.lastChild.appendChild(u); } }
     const sr = $('statrows'); sr.textContent = ''; $('pts').textContent = ppts > 0 ? `남은 포인트 ${ppts}` : ''; $('btnInv').classList.toggle('badge', ppts > 0 || pspts > 0);
     for (const [k, nm, ds] of [['str', '힘', '공격력'], ['dex', '민첩', '방어·치명·공속'], ['vit', '체력', '최대 체력'], ['ene', '에너지', '최대 마나']]) {
       const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = nm; const v = document.createElement('span'); v.textContent = pstats[k] || 0; v.style.width = '28px'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
       if (ppts > 0) { const bt = document.createElement('button'); bt.textContent = '+'; bt.onclick = () => send({ t: 'stat', k }); r.appendChild(bt); } sr.appendChild(r);
     }
+    const st = $('stash'); if (st) { st.textContent = ''; $('stashc').textContent = stash.length + '/30'; for (let i = 0; i < Math.max(6, Math.min(30, stash.length + (stash.length % 6 ? 6 - stash.length % 6 : 0))); i++) { const it = stash[i]; const el = itemEl(it, () => send({ t: 'unstash', idx: i })); if (!it) el.textContent = ''; st.appendChild(el); } }
     const ar = $('achrows'); if (ar) { ar.textContent = ''; $('achc').textContent = ach.ids.length + '/' + achDefs.length + ' · 처치 ' + (ach.kills || 0);
       for (const a of achDefs) { const done = ach.ids.includes(a.id), r = document.createElement('div'); r.className = 'statrow'; r.style.opacity = done ? 1 : 0.5; const b = document.createElement('b'); b.style.width = '112px'; b.textContent = (done ? '🏆 ' : '🔒 ') + a.n; const i = document.createElement('i'); i.textContent = a.d + ' (+' + a.g + 'G)'; r.append(b, i); ar.append(r); } }
     const sk = $('skrows'); sk.textContent = ''; $('spts').textContent = pspts > 0 ? `남은 포인트 ${pspts}` : '';
@@ -270,7 +271,8 @@ const Snd = (() => {
     const b = $('banner'); b.textContent = ['마을 · 모닥불 광장', '어둠의 숲', '메마른 황야', '잿빛 지옥 (위험!)'][z]; b.style.opacity = 1; clearTimeout(updateZone.t); updateZone.t = setTimeout(() => { b.style.opacity = 0; }, 2800);
   }
   $('btnChat').onclick = () => { const ci = $('chatin'); ci.style.display = ci.style.display === 'block' ? 'none' : 'block'; if (ci.style.display === 'block') ci.focus(); };
-  $('btnSell').onclick = () => { sellMode = !sellMode; $('btnSell').style.background = sellMode ? '#6a2018' : ''; $('btnSell').textContent = sellMode ? '판매/버리기 모드 켜짐 (탭하면 판매)' : '판매/버리기 모드'; };
+  $('btnStash').onclick = () => { stashMode = !stashMode; if (stashMode && sellMode) $('btnSell').click(); $('btnStash').style.background = stashMode ? '#1a4a2a' : ''; };
+  $('btnSell').onclick = () => { sellMode = !sellMode; if (sellMode && stashMode) $('btnStash').click(); $('btnSell').style.background = sellMode ? '#6a2018' : ''; $('btnSell').textContent = sellMode ? '판매/버리기 모드 켜짐 (탭하면 판매)' : '판매/버리기 모드'; };
   $('pHp').onclick = () => send({ t: 'potion', kind: 'hp' }); $('pMp').onclick = () => send({ t: 'potion', kind: 'mp' });
 
   function buildMini() {
