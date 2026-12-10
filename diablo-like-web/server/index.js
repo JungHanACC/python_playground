@@ -337,7 +337,7 @@ function stepPlayer(p) {
     return;
   }
   p.atkCd -= DT; p.atk = Math.max(0, p.atk - DT); p.repath -= DT;
-  if (p.recall > 0) { p.recall -= DT; if (p.recall <= 0) { p.recall = 0; p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; p.path = null; p.order = null; events.push({ t: 'heal', x: p.x, y: p.y, k: 'mp' }); log(p, '마을로 귀환했습니다.', '#aaddff'); } }
+  if (p.recall > 0) { p.recall -= DT; if (p.recall <= 0) { p.recall = 0; if (p.recallBack && p.back && !solid(p.back.x, p.back.y)) { p.x = p.back.x; p.y = p.back.y; p.back = null; } else { if (!inTown(p)) p.back = { x: p.x, y: p.y }; p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; } p.recallBack = false; p.path = null; p.order = null; events.push({ t: 'heal', x: p.x, y: p.y, k: 'mp' }); log(p, inTown(p) ? '마을로 귀환했습니다. (🏠를 다시 누르면 이전 장소로 돌아갑니다)' : '이전 장소로 돌아왔습니다.', '#aaddff'); } }
   for (const k in p.skillCd) p.skillCd[k] -= DT;
   p.regen += DT;
   if (p.regen >= 1) { p.regen = 0; const f = inTown(p) ? 0.12 : 0.015; p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * f)); p.mp = Math.min(p.maxmp, p.mp + Math.ceil(p.maxmp * (inTown(p) ? 0.12 : 0.05))); }
@@ -463,7 +463,7 @@ setInterval(() => {
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
       t: 's', tick: tickN,
-      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
+      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
@@ -549,7 +549,11 @@ wss.on('connection', (ws) => {
         p.gold -= cost; const pot = genPotion(p.level); pot.kind = msg.kind === 'mp' ? 'mp' : 'hp'; pot.name = pot.kind === 'hp' ? 'Healing Potion' : 'Mana Potion'; pot.amt = 40 + p.level * 12; p.inv.push(pot); p.dirty = true; savePlayer(p); break; }
       case 'stat': { const k = msg.k; if (!['str', 'dex', 'vit', 'ene'].includes(k) || statPoints(p) <= 0) break; p.stats[k]++; recalc(p); p.dirty = true; savePlayer(p); break; }
       case 'skup': { const k = msg.n | 0; if (!SKILLS[k] || skillPoints(p) <= 0 || p.skills[k] >= 10) break; p.skills[k]++; p.dirty = true; savePlayer(p); break; }
-      case 'town': if (!inTown(p) && p.recall <= 0) { p.recall = 3; log(p, '3초 후 마을로 귀환합니다... (피격 시 취소)', '#aaddff'); } break;
+      case 'town':
+        if (p.recall > 0) break;
+        if (!inTown(p)) { p.recallBack = false; p.recall = 3; log(p, '3초 후 마을로 귀환합니다... (피격 시 취소)', '#aaddff'); }
+        else if (p.back) { p.recallBack = true; p.recall = 3; log(p, '3초 후 이전 장소로 이동합니다... (피격 시 취소)', '#aaddff'); }
+        break;
       case 'buygear': { if (!inTown(p)) { log(p, '마을 안에서만 구매할 수 있습니다.', '#ff8855'); break; } const cost = 40 * p.level; if (p.gold < cost) { log(p, `골드가 부족합니다. (${cost} 필요)`, '#ff8855'); break; } if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); break; }
         p.gold -= cost; const it = genItem(p.level); p.inv.push(it); log(p, `${it.name} 구매`, rarityColor(it.rarity)); p.dirty = true; savePlayer(p); break; }
       case 'rank': {

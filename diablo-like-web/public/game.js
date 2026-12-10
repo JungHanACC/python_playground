@@ -172,6 +172,7 @@ const Snd = (() => {
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.style.opacity = me.lvl >= SKLV[i] ? 1 : 0.35; el.dataset.lock = me.lvl >= SKLV[i] ? '' : 'Lv' + SKLV[i]; });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
     $('pMp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'mp').length;
+    { const bt = $('btnTown'), back = inTown(me) && me.bk; if (bt.dataset.b !== (back ? '1' : '0')) { bt.dataset.b = back ? '1' : '0'; bt.textContent = back ? '↩' : '🏠'; bt.title = back ? '이전 장소로 돌아가기 (3초)' : '마을로 귀환 (3초)'; } }
     $('death').style.display = me.dead > 0 ? 'flex' : 'none'; $('deathT').textContent = '마을에서 부활까지 ' + me.dead + '초';
     const tm = hover && hover.mon ? hover.mon : monsters.get(atkTarget);
     if (tm) { $('target').style.display = 'block'; $('tname').textContent = `${tm.n} (Lv.${tm.l})`; $('thp').style.width = (100 * tm.hp / tm.mh) + '%'; } else $('target').style.display = 'none';
