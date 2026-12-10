@@ -141,6 +141,7 @@ const MDEF = {
   zombie: { name: 'Zombie', hp: 38, dmg: 5, spd: 1.7, xp: 10, cd: 1.4 },
   fallen: { name: 'Fallen One', hp: 16, dmg: 3, spd: 3.6, xp: 7, cd: 0.9 },
   archer: { name: 'Bone Archer', hp: 18, dmg: 5, spd: 2.2, xp: 12, cd: 1.8, ranged: true },
+  wraith: { name: 'Wraith', hp: 50, dmg: 9, spd: 3.0, xp: 22, cd: 1.0 },
   demon: { name: 'Blood Demon', hp: 75, dmg: 11, spd: 2.8, xp: 24, cd: 1.1 },
   necro: { name: 'Necromancer', hp: 150, dmg: 11, spd: 2.2, xp: 130, cd: 2.2, ranged: true },
   boss: { name: 'Bone Lord', hp: 700, dmg: 24, spd: 2.5, xp: 450, cd: 1.0 },
@@ -156,7 +157,7 @@ function spawnMonster(spot, forceType, variant) {
   let type = forceType;
   if (!type) {
     const r = rnd();
-    type = d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.5 ? 'demon' : r < 0.7 ? 'archer' : r < 0.85 ? 'fallen' : 'zombie');
+    type = d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.4 ? 'demon' : r < 0.58 ? 'wraith' : r < 0.74 ? 'archer' : r < 0.88 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
   const lvl = type === 'boss' ? (variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12);
@@ -395,6 +396,13 @@ function stepMonster(m) {
   const spd = m.spd * (m.slow > 0 ? 0.4 : 1) * DT;
   if (tgt) {
     const d = dist(tgt, m); m.face = (tgt.x - tgt.y) - (m.x - m.y) >= 0 ? 1 : -1;
+    if (m.type === 'wraith') { // blinks next to its target when it is a few tiles away
+      m.blinkCd = (m.blinkCd === undefined ? 2 : m.blinkCd) - DT;
+      if (m.blinkCd <= 0 && d > 4 && d < 10) {
+        m.blinkCd = 5 + rnd() * 2; const ux = (m.x - tgt.x) / d, uy = (m.y - tgt.y) / d, nx = tgt.x + ux * 1.6, ny = tgt.y + uy * 1.6;
+        if (!solid(nx, ny) && !solid(tgt.x + ux * 0.8, tgt.y + uy * 0.8)) { events.push({ t: 'blink', x: m.x, y: m.y }); m.x = nx; m.y = ny; m.path = null; events.push({ t: 'blink', x: m.x, y: m.y }); }
+      }
+    }
     if (m.type === 'necro') { m.sumcd -= DT; if (m.sumcd <= 0 && d < 10) { let n = 0; for (const q of monsters.values()) if (q.minionOf === m.id) n++; m.sumcd = 8; if (n < 3) for (let i = 0; i < 2; i++) { const sp = { x: m.x + rnd() * 2 - 1, y: m.y + rnd() * 2 - 1 }; if (solid(sp.x, sp.y)) continue; const q = spawnMonster(sp, 'skeleton'); q.minionOf = m.id; q.elite = false; q.target = m.target; q.xp = Math.round(q.xp / 3); events.push({ t: 'boom', x: sp.x, y: sp.y }); } } }
     if (m.ranged && d < 8 && d > 3.5 && !solid(m.x, m.y)) {
       if (m.cd <= 0) { m.cd = m.acd; m.atk = 0.3; const dx = (tgt.x - m.x) / d, dy = (tgt.y - m.y) / d; projectiles.push({ id: uid(), x: m.x + dx * .5, y: m.y + dy * .5, vx: dx * 9, vy: dy * 9, life: 1.2, hostile: true, mon: m, dmg: m.dmg }); }
