@@ -841,6 +841,7 @@ function killMonster(m, p) {
   if (boss || rnd() < 0.035 * (1 + mfp / 100)) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genCharm(Math.max(1, m.lvl)));
   if (m.mimic) { for (let i = 0; i < 3; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), i === 0 ? 'rare' : false, true, mfp + 30)); const g = 40 * Math.max(1, m.lvl); addDrop(m.x, m.y + .5, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' }); log(p, '🎁 미믹이 보물을 쏟아냈습니다!', '#ffd24a'); }
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
+  if (boss) for (const q of team) { const bg = 60 * m.lvl; q.gold += bg; gainRep(q, 25); q.dirty = true; log(q, `🏆 보스 처치 공훈: +${bg}G, 명성 +25 (함께 싸운 모두에게 지급)`, '#ffd24a'); }
   if (m.rift) { riftKill(m, p, team); return; }
   if (m.minionOf || m.type === 'goblin') return;
   if (m.pack) return; // elite pack members do not respawn on their own (the elite's replacement brings a new pack)
