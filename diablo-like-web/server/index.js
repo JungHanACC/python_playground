@@ -191,7 +191,7 @@ function spawnMonster(spot, forceType, variant, isPack) {
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
   m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = !isPack && type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) {
-    m.affix = pick(['fast', 'vamp', 'boom', 'drain', 'thorn']); m.name = `챔피언(${m.affix === 'fast' ? '신속' : m.affix === 'vamp' ? '흡혈' : m.affix === 'drain' ? '마나흡수' : m.affix === 'thorn' ? '가시' : '폭발'}) ` + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3;
+    m.affix = pick(['fast', 'vamp', 'boom', 'drain', 'thorn', 'frost']); m.name = `챔피언(${m.affix === 'fast' ? '신속' : m.affix === 'vamp' ? '흡혈' : m.affix === 'drain' ? '마나흡수' : m.affix === 'thorn' ? '가시' : m.affix === 'frost' ? '빙결' : '폭발'}) ` + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3;
     if (m.affix === 'fast') m.spd *= 1.35;
   }
   if (variant === 3) { m.variant = 3; m.name = 'Ogre King'; m.maxhp = Math.round(m.maxhp * 2.6); m.dmg *= 1.5; m.xp = Math.round(m.xp * 2.8); m.spd *= 0.9; }
@@ -703,6 +703,7 @@ function hurtPlayer(p, raw, m) {
   p.hp -= dmg; events.push({ t: 'dmg', x: p.x, y: p.y, v: dmg, k: 'p' });
   if (p.autoPot && p.hp > 0 && p.hp < p.maxhp * 0.35 && Date.now() - (p.lastAutoPot || 0) > 4000) { const pi = p.inv.findIndex((x) => x.type === 'potion' && x.kind === 'hp'); if (pi >= 0) { const pt = p.inv.splice(pi, 1)[0]; p.hp = Math.min(p.maxhp, p.hp + pt.amt); p.lastAutoPot = Date.now(); events.push({ t: 'heal', x: p.x, y: p.y, k: 'hp' }); log(p, '🧪 자동 물약 사용!', '#7fe08a'); p.dirty = true; } }
   if (m.affix === 'vamp') { m.hp = Math.min(m.maxhp, m.hp + dmg * 0.4); events.push({ t: 'heal', x: m.x, y: m.y, k: 'hp' }); }
+  if (m.affix === 'frost') { if (!(p.chill > 0)) log(p, '❄ 빙결! 이동 속도가 느려집니다.', '#8fd0ff'); p.chill = 3; }
   if (m.affix === 'drain' && p.mp > 0) { const lost = Math.min(p.mp, Math.round(dmg * 0.8) + 3); p.mp -= lost; events.push({ t: 'dmg', x: p.x, y: p.y - 0.4, v: lost, k: 'p' }); }
   if (p.mounted) { p.mounted = false; log(p, '피격으로 탈것에서 떨어졌습니다!', '#ff8855'); }
   if (p.recall > 0) { p.recall = 0; p.wpTo = null; log(p, '피격으로 귀환이 취소되었습니다.', '#ff8855'); }
@@ -861,6 +862,7 @@ function stepPlayer(p) {
   p.atkCd -= DT; p.atk = Math.max(0, p.atk - DT); p.repath -= DT;
   if (p.recall > 0) { p.recall -= DT; if (p.recall <= 0) { p.recall = 0; if (p.wpTo && p.wp[p.wpTo] && inTown(p)) { const wz = p.wpTo; p.x = p.wp[wz].x; p.y = p.wp[wz].y; p.wpTo = null; } else if (p.recallBack && p.back && !solid(p.back.x, p.back.y)) { p.x = p.back.x; p.y = p.back.y; p.back = null; } else { if (!inTown(p)) p.back = { x: p.x, y: p.y }; p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; } p.wpTo = null; p.recallBack = false; p.path = null; p.order = null; events.push({ t: 'heal', x: p.x, y: p.y, k: 'mp' }); log(p, inTown(p) ? '마을로 귀환했습니다. (🏠를 다시 누르면 이전 장소로 돌아갑니다)' : '이전 장소로 돌아왔습니다.', '#aaddff'); } }
   for (const k in p.skillCd) p.skillCd[k] -= DT;
+  if (p.chill > 0) p.chill = Math.max(0, p.chill - DT);
   p.regen += DT;
   if (p.regen >= 1) { p.regen = 0; const f = inTown(p) ? 0.12 : 0.015; p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * f)); p.mp = Math.min(p.maxmp, p.mp + Math.ceil(p.maxmp * (inTown(p) ? 0.12 : 0.05))); }
   for (const d of drops.values()) if (d.item.type === 'gold' && Math.abs(d.x - p.x) < 1.3 && Math.abs(d.y - p.y) < 1.3) pickUp(p, d);
@@ -883,7 +885,7 @@ function stepPlayer(p) {
     } else if (o.t === 'move' && (!p.path || !p.path.length)) p.order = null;
   }
   if (p.path && p.path.length) {
-    const w = p.path[0], dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy), step = (p.mounted ? (p.mount === 2 ? 8.4 : 6.6) : 4.4) * (p.buff && p.buff.k === 'haste' ? 1.4 : 1) * DT;
+    const w = p.path[0], dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy), step = (p.mounted ? (p.mount === 2 ? 8.4 : 6.6) : 4.4) * (p.buff && p.buff.k === 'haste' ? 1.4 : 1) * (p.chill > 0 ? 0.6 : 1) * DT;
     if (d <= step) { p.x = w.x; p.y = w.y; p.path.shift(); }
     else { moveEnt(p, p.x + dx / d * step, p.y + dy / d * step); }
     p.moving = true; p.face = (dx - dy) >= 0 ? 1 : -1;
