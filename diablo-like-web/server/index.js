@@ -346,7 +346,7 @@ function stepShrines() {
 }
 
 // ---------- players ----------
-const skillPoints = (p) => (p.level - 1) - [1, 2, 3, 4].reduce((a, k) => a + p.skills[k] - 1, 0);
+const skillPoints = (p) => (p.level - 1) - [1, 2, 3, 4, 5].reduce((a, k) => a + p.skills[k] - 1, 0);
 const statPoints = (p) => (p.level - 1) * 5 - p.stats.str - p.stats.dex - p.stats.vit - p.stats.ene;
 const QUESTS = [['skeleton', 8], ['zombie', 8], ['fallen', 10], ['archer', 6], ['any', 30], ['demon', 8], ['necro', 2], ['boss', 1], ['imp', 10], ['ogre', 5], ['wraith', 8], ['necro', 3]];
 const questOf = (p) => { const [ty, n] = QUESTS[p.quest.i % QUESTS.length]; return { ty, n: Math.ceil(n * (1 + 0.5 * Math.floor(p.quest.i / QUESTS.length))) }; };
@@ -432,7 +432,7 @@ function recalc(p) {
   p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp; if (p.hp > p.maxhp) p.hp = p.maxhp; if (p.mp > p.maxmp) p.mp = p.maxmp;
   p.hp = Math.min(p.hp, hp); p.mp = Math.min(p.mp, mp);
 }
-const SKILLS = { 1: { mana: 6, cd: 0.45, lvl: 1 }, 2: { mana: 16, cd: 3, lvl: 3 }, 3: { mana: 9, cd: 1.6, lvl: 5 }, 4: { mana: 12, cd: 5, lvl: 7 } };
+const SKILLS = { 1: { mana: 6, cd: 0.45, lvl: 1 }, 2: { mana: 16, cd: 3, lvl: 3 }, 3: { mana: 9, cd: 1.6, lvl: 5 }, 4: { mana: 12, cd: 5, lvl: 7 }, 5: { mana: 28, cd: 7, lvl: 10 } };
 let saves = Object.create(null);
 try { saves = Object.assign(Object.create(null), JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'))); } catch (e) { saves = Object.create(null); }
 let saveTimer = null;
@@ -486,7 +486,7 @@ function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
   if (c && !s) s = c; // browser-held signed save is used only when the server has none (e.g. free hosting restarted); the server save is authoritative so an old blob cannot be replayed
   if (s) { s = sanitizeSave(s); }
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), stash: cleanStash(s && s.stash), wp: cleanWp(s && s.wp), wpTo: null, daily: cleanDaily(s && s.daily), login: cleanLogin(s && s.login), bank: s ? Math.max(0, Math.min(1e9, s.bank | 0)) : 0, herbs: s && s.herbs > 0 ? Math.min(9999, s.herbs | 0) : 0, title: s && typeof s.title === 'string' ? s.title.slice(0, 12) : '', diff: s && s.diff === 1 ? 1 : 0, tal: (s && Array.isArray(s.tal) ? s.tal : []).slice(0, 3).map((v) => (v === 1 || v === 2 ? v : 0)).concat([0, 0, 0]).slice(0, 3), pet: s && s.pet ? 1 : 0, petOn: false, pe: null, petCd: 0, guild: s && typeof s.guild === 'string' ? s.guild.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8) : '', rested: s && s.rested > 0 ? Math.min(1e7, +s.rested) : 0, rep: s && s.rep > 0 ? Math.min(1e7, s.rep | 0) : 0, mount: s && s.mount ? (s.mount === 2 ? 2 : 1) : 0, mounted: false, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4, 5]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), stash: cleanStash(s && s.stash), wp: cleanWp(s && s.wp), wpTo: null, daily: cleanDaily(s && s.daily), login: cleanLogin(s && s.login), bank: s ? Math.max(0, Math.min(1e9, s.bank | 0)) : 0, herbs: s && s.herbs > 0 ? Math.min(9999, s.herbs | 0) : 0, title: s && typeof s.title === 'string' ? s.title.slice(0, 12) : '', diff: s && s.diff === 1 ? 1 : 0, tal: (s && Array.isArray(s.tal) ? s.tal : []).slice(0, 3).map((v) => (v === 1 || v === 2 ? v : 0)).concat([0, 0, 0]).slice(0, 3), pet: s && s.pet ? 1 : 0, petOn: false, pe: null, petCd: 0, guild: s && typeof s.guild === 'string' ? s.guild.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8) : '', rested: s && s.rested > 0 ? Math.min(1e7, +s.rested) : 0, rep: s && s.rep > 0 ? Math.min(1e7, s.rep | 0) : 0, mount: s && s.mount ? (s.mount === 2 ? 2 : 1) : 0, mounted: false, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(msg); stats.bytes += str.length; p.ws.send(str); } }
@@ -843,6 +843,11 @@ function castSkill(p, n, tx, ty) {
     while (d + 0.4 <= want && !solid(p.x + dx * (d + 0.4), p.y + dy * (d + 0.4))) d += 0.4;
     p.x += dx * d; p.y += dy * d; p.path = null; p.order = null; events.push({ t: 'blink', x: p.x, y: p.y });
   }
+  if (n === 5) { // meteor: crashes down on the target spot (up to 9 tiles away), big area damage
+    const reach = Math.min(9, len), mx = p.x + dx * reach, my = p.y + dy * reach, rad = 3 + 0.15 * (p.skills[5] - 1);
+    events.push({ t: 'boom', x: mx, y: my }); events.push({ t: 'nova', x: mx, y: my });
+    for (const m of [...monsters.values()]) if (Math.hypot(m.x - mx, m.y - my) < rad) hurtMonster(m, Math.round((p.dmg * 2.6 + p.level * 3) * (1 + 0.15 * (p.skills[5] - 1))), p);
+  }
   if (n === 3) {
     events.push({ t: 'cleave', x: p.x, y: p.y });
     for (const m of [...monsters.values()]) if (dist(m, p) < 2.3 + 0.1 * (p.skills[3] - 1)) hurtMonster(m, Math.round(p.dmg * 1.6 * (1 + 0.15 * (p.skills[3] - 1))), p, true);
@@ -1007,7 +1012,7 @@ setInterval(() => {
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
       t: 's', tick: tickN, bm: bloodMoon ? 1 : 0,
-      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
+      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4, 5].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], sh: [], ch: [], pt: [], hb: [], mz: meteorDots(), bz: bossDots(), ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, mt: q.mounted ? q.mount : 0, g: q.guild || '', ti: q.title || '', dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
