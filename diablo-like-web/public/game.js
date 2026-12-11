@@ -62,7 +62,16 @@ const Snd = (() => {
   let zone = null, variant = null, miniBase = null;
   let me = { x: 40, y: 40, hp: 1, mp: 1, maxhp: 1, maxmp: 1, xp: 0, xpn: 1, lvl: 1, dead: 0, cd: [0, 0, 0] };
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
-  let pstats = {}, ppts = 0, pskills = {}, pspts = 0;
+  let pstats = {}, ppts = 0, pskills = {}, pspts = 0, pcls = 0;
+  const DEFSK = [['🔥', '파이어볼', '피해 +15%/레벨'], ['❄️', '프로스트 노바', '피해·범위 증가'], ['⚔️', '회전 베기', '피해·범위 증가'], ['✨', '순간이동', '거리↑ 쿨타임↓'], ['☄️', '유성 낙하 (Lv10)', '피해·범위 증가']];
+  const CLSK = {
+    1: { n: '전사', sk: [DEFSK[0], ['📣', '전투 함성', '8초 공격력 +30%, 체력 10% 회복'], ['🪓', '강타 회전', '넓은 범위 강한 피해'], ['🐗', '돌진', '돌진하며 피해'], ['🌋', '대지 분쇄 (Lv10)', '주변 둔화+큰 피해']] },
+    2: { n: '마법사', sk: [DEFSK[0], DEFSK[1], ['⚡', '연쇄 번개', '가까운 적 4명에게 번개'], DEFSK[3], DEFSK[4]] },
+    3: { n: '궁수', sk: [['🏹', '정조준 화살', '강한 단일 화살'], ['🎯', '삼연발', '화살 3발 부채꼴'], ['☠️', '독화살', '맞은 적 둔화'], ['💨', '후퇴 사격', '뒤로 빠짐'], ['🌧️', '화살비 (Lv10)', '지정 지점 범위 피해']] },
+    4: { n: '성직자', sk: [['✝️', '성스러운 화살', '빛의 화살'], ['💖', '치유의 빛', '나와 파티 체력 30% 회복'], ['🔨', '신성 일격', '적을 때리며 체력 회복'], ['🛡️', '신성한 보호막', '최대 체력 30% 피해 흡수'], ['⚖️', '심판 (Lv10)', '주변 큰 피해+파티 회복']] },
+  };
+  const skInfo = (i) => ((CLSK[pcls] || {}).sk || DEFSK)[i];
+  function applyCls() { document.querySelectorAll('.slot[data-s]').forEach((el, i) => { const [ic, nm, ds] = skInfo(i); if (el.firstChild && el.firstChild.nodeType === 3) el.firstChild.nodeValue = ic; el.title = nm + ' — ' + ds; }); }
   let trade = null, psets = [], achDefs = [], ach = { ids: [], kills: 0 };
   let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, pmf = 0, lastGold = 0, lastInvN = 0;
   let fx = [], parts = [], shake = 0, corpses = [], amb = [];
@@ -122,7 +131,7 @@ const Snd = (() => {
       case 's': onState(m); break;
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
       case 'trade': trade = m.end ? null : m; renderTrade(); break;
-      case 'inv': hasMount = !!m.mount; if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; stashCap = 30 + 6 * (m.sx | 0); ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pmf = m.mf | 0; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
+      case 'inv': if ((m.cls | 0) !== pcls) { pcls = m.cls | 0; applyCls(); } hasMount = !!m.mount; if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; stashCap = 30 + 6 * (m.sx | 0); ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pmf = m.mf | 0; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'rank': showRank(m); break;
       case 'chat': addChat(m.from, m.text); if (m.bub && players.get(m.bub.id)) players.get(m.bub.id).bubble = { text: m.bub.text, until: performance.now() + 3500 }; if (m.id && players.get(m.id)) players.get(m.id).bubble = { text: m.text.length > 34 ? m.text.slice(0, 33) + '…' : m.text, until: performance.now() + 5000 }; break;
@@ -185,7 +194,7 @@ const Snd = (() => {
     $('xpFill').style.width = (100 * me.xp / me.xpn) + '%';
     const mine = players.get(myId);
     const QN = { skeleton: '해골', zombie: '좀비', fallen: '타락한 자', archer: '뼈 궁수', any: '몬스터', demon: '피의 악마', necro: '강령술사', boss: '뼈의 군주', imp: '임프', spider: '독거미', ogre: '오우거', wraith: '망령' };
-    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명` + (me.df ? '  🔥악몽' : '') + (autoAtk ? '  ⚔' : '') + (bloodMoon ? '  🌑×2' : nightA > 0.18 ? '  🌙' : '') + (rainA > 0.3 ? '  🌧' : '') + (me.hbn > 0 ? `  🌿${me.hbn}` : '') + (me.rs > 0 ? `\n💤 휴식 경험치 +${me.rs}` : '') + (me.bf ? `\n✨ ${{ power: '힘의 제단', haste: '신속의 제단', wisdom: '지혜의 제단' }[me.bf[0]] || ''} ${me.bf[1]}초` : '') + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
+    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}${pcls ? ' ' + CLSK[pcls].n : ''}  ·  근처 ${players.size}명` + (me.df ? '  🔥악몽' : '') + (autoAtk ? '  ⚔' : '') + (bloodMoon ? '  🌑×2' : nightA > 0.18 ? '  🌙' : '') + (rainA > 0.3 ? '  🌧' : '') + (me.hbn > 0 ? `  🌿${me.hbn}` : '') + (me.rs > 0 ? `\n💤 휴식 경험치 +${me.rs}` : '') + (me.bf ? `\n✨ ${{ power: '힘의 제단', haste: '신속의 제단', wisdom: '지혜의 제단' }[me.bf[0]] || ''} ${me.bf[1]}초` : '') + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.querySelector('.cdm').style.height = Math.min(100, 100 * me.cd[i] / SKCD[i]) + '%'; el.classList.toggle('sel', selSkill === i + 1); });
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.style.opacity = me.lvl >= SKLV[i] ? 1 : 0.35; el.dataset.lock = me.lvl >= SKLV[i] ? '' : 'Lv' + SKLV[i]; });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
@@ -251,7 +260,7 @@ const Snd = (() => {
     const ar = $('achrows'); if (ar) { ar.textContent = ''; $('achc').textContent = ach.ids.length + '/' + achDefs.length + ' · 처치 ' + (ach.kills || 0);
       for (const a of achDefs) { const done = ach.ids.includes(a.id), r = document.createElement('div'); r.className = 'statrow'; r.style.opacity = done ? 1 : 0.5; const b = document.createElement('b'); b.style.width = '112px'; b.textContent = (done ? '🏆 ' : '🔒 ') + a.n; const i = document.createElement('i'); i.textContent = a.d + ' (+' + a.g + 'G)'; r.append(b, i); ar.append(r); } }
     const sk = $('skrows'); sk.textContent = ''; $('spts').textContent = pspts > 0 ? `남은 포인트 ${pspts}` : '';
-    for (const [n, ic, nm, ds] of [[1, '🔥', '파이어볼', '피해 +15%/레벨'], [2, '❄️', '프로스트 노바', '피해·범위 증가'], [3, '⚔️', '회전 베기', '피해·범위 증가'], [4, '✨', '순간이동', '거리↑ 쿨타임↓'], [5, '☄️', '유성 낙하 (Lv10)', '피해·범위 증가']]) {
+    for (const [n, ic, nm, ds] of [1, 2, 3, 4, 5].map((k) => [k, ...skInfo(k - 1)])) {
       const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = ic + ' ' + nm; b.style.width = '104px'; const v = document.createElement('span'); v.textContent = 'Lv.' + (pskills[n] || 1) + (me.lvl < SKLV[n - 1] ? ` 🔒${SKLV[n - 1]}` : ''); v.style.width = '60px'; v.style.whiteSpace = 'nowrap'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
       if (pspts > 0 && (pskills[n] || 1) < 10) { const bt = document.createElement('button'); bt.textContent = '+'; bt.onclick = () => send({ t: 'skup', n }); r.appendChild(bt); } sk.appendChild(r);
     }
@@ -312,10 +321,11 @@ const Snd = (() => {
       ['⚔전투', [['자동물약', '/자동물약'], ['균열 열기', '/균열'], ['조제 1', '/조제 1'], ['조제 3', '/조제 3']].concat(slots.map((s) => ['강화 ' + s, '/강화 ' + s]))],
       ['⚗합성', slots.map((s) => ['합성 ' + s, '/합성 ' + s])],
       ['💰금융', [['잔액', '/잔액'], ['저금', '/저금 ', '저금할 금액 (또는 전부)'], ['출금', '/출금 ', '출금할 금액 (또는 전부)'], ['송금', '/송금 ', '받는 사람 이름과 금액 (예: 철수 500)'], ['내기 신청', '/내기 ', '상대 이름과 금액 (예: 철수 300)'], ['내기 수락', '/내기수락'], ['거래 신청', '/거래 ', '거래할 플레이어 이름'], ['거래 수락', '/거래수락']]],
+      ['🎓직업', [['전사 (체력↑ 근접)', '@cls1'], ['마법사 (마나↑ 화력)', '@cls2'], ['궁수 (원거리)', '@cls3'], ['성직자 (치유/방어)', '@cls4']]],
       ['👥소셜', [['파티 초대', '/파티 ', '초대할 플레이어 이름'], ['파티 수락', '/수락'], ['파티 탈퇴', '/탈퇴'], ['길드', '/길드 ', '길드 이름'], ['길드 탈퇴', '/길드탈퇴'], ['귓속말', '/귓 ', '받는 사람 이름과 메시지 (예: 철수 안녕)'], ['답장', '/답 ', '답장할 메시지'], ['주사위', '/주사위'], ['춤', '/춤'], ['인사', '/인사'], ['웃음', '/웃음'], ['박수', '/박수'], ['도발', '/도발']]]
     ];
     const el = $('cmdrow'); const tabBar = document.createElement('div'); tabBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:3px;margin-top:4px'; const body = document.createElement('div'); body.style.cssText = 'display:flex;flex-wrap:wrap;gap:3px;margin-top:4px';
-    const show = (k) => { body.innerHTML = ''; [...tabBar.children].forEach((b, j) => { b.style.outline = j === k ? '2px solid #ffd24a' : 'none'; }); for (const [t, cmd, ask] of TABS[k][1]) { const b = document.createElement('button'); b.className = 'sb'; b.style.cssText = 'white-space:nowrap;flex:0 0 auto;padding:6px 9px'; b.textContent = t; b.onclick = () => { if (ask) { const v = window.prompt(t + ': ' + ask); if (v === null || !v.trim()) return; send({ t: 'chat', text: cmd + v.trim() }); } else send({ t: 'chat', text: cmd }); }; body.appendChild(b); } };
+    const show = (k) => { body.innerHTML = ''; [...tabBar.children].forEach((b, j) => { b.style.outline = j === k ? '2px solid #ffd24a' : 'none'; }); for (const [t, cmd, ask] of TABS[k][1]) { const b = document.createElement('button'); b.className = 'sb'; b.style.cssText = 'white-space:nowrap;flex:0 0 auto;padding:6px 9px'; b.textContent = t; b.onclick = () => { if (cmd.startsWith('@cls')) { send({ t: 'cls', c: +cmd.slice(4) }); return; } if (ask) { const v = window.prompt(t + ': ' + ask); if (v === null || !v.trim()) return; send({ t: 'chat', text: cmd + v.trim() }); } else send({ t: 'chat', text: cmd }); }; body.appendChild(b); } };
     TABS.forEach((tb, k) => { const b = document.createElement('button'); b.className = 'sb'; b.style.cssText = 'white-space:nowrap;flex:0 0 auto;padding:6px 9px'; b.textContent = tb[0]; b.onclick = () => show(k); tabBar.appendChild(b); });
     el.appendChild(tabBar); el.appendChild(body); show(0); }
   renderWp(); $('btnPet').onclick = () => send({ t: 'pet' }); $('btnMount').onclick = () => send({ t: 'mount' });
