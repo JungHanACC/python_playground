@@ -184,14 +184,15 @@ function spawnMonster(spot, forceType, variant) {
     type = d >= 43 ? (r < 0.4 ? 'demon' : r < 0.7 ? 'ogre' : r < 0.9 ? 'wraith' : 'fallen') : d >= 38 ? (r < 0.3 ? 'demon' : r < 0.6 ? 'wraith' : r < 0.78 ? 'ogre' : r < 0.9 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.45 ? 'fallen' : r < 0.57 ? 'imp' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.35 ? 'demon' : r < 0.52 ? 'wraith' : r < 0.67 ? 'ogre' : r < 0.8 ? 'archer' : r < 0.9 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
-  const lvl = type === 'boss' ? (variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0) + (d >= 43 ? 3 : 0);
+  const lvl = type === 'boss' ? (variant === 3 ? 26 : variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0) + (d >= 43 ? 3 : 0);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
   m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) {
     m.affix = pick(['fast', 'vamp', 'boom', 'drain', 'thorn']); m.name = `챔피언(${m.affix === 'fast' ? '신속' : m.affix === 'vamp' ? '흡혈' : m.affix === 'drain' ? '마나흡수' : m.affix === 'thorn' ? '가시' : '폭발'}) ` + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3;
     if (m.affix === 'fast') m.spd *= 1.35;
   }
-  if (variant === 2) { m.variant = 2; m.name = 'Frost Lich'; m.maxhp = Math.round(m.maxhp * 2); m.dmg *= 1.35; m.xp = Math.round(m.xp * 2); }
+  if (variant === 3) { m.variant = 3; m.name = 'Ogre King'; m.maxhp = Math.round(m.maxhp * 2.6); m.dmg *= 1.5; m.xp = Math.round(m.xp * 2.8); m.spd *= 0.9; }
+  else if (variant === 2) { m.variant = 2; m.name = 'Frost Lich'; m.maxhp = Math.round(m.maxhp * 2); m.dmg *= 1.35; m.xp = Math.round(m.xp * 2); }
   else if (variant) { m.variant = 1; m.name = 'Blood Queen'; m.maxhp = Math.round(m.maxhp * 1.5); m.dmg *= 1.25; m.xp = Math.round(m.xp * 1.5); }
   m.hp = m.maxhp; monsters.set(m.id, m); return m;
 }
@@ -204,6 +205,7 @@ function spawnMonster(spot, forceType, variant) {
   for (const s of reachable) { const d = Math.hypot(s.x - TOWN.x, s.y - TOWN.y), d1 = Math.hypot(s.x - far.x, s.y - far.y); if (d > 30 && d1 > 35 && d + d1 > fd2) { fd2 = d + d1; far2 = s; } }
   spawnMonster(far2, 'boss', 1);
   { let far3 = null, fd3 = 0; for (const s of reachable) { const d = Math.hypot(s.x - TOWN.x, s.y - TOWN.y), d1 = Math.hypot(s.x - far.x, s.y - far.y), d2 = Math.hypot(s.x - far2.x, s.y - far2.y); if (d >= 38 && d1 > 22 && d2 > 22 && d + d1 + d2 > fd3) { fd3 = d + d1 + d2; far3 = s; } } if (far3) spawnMonster(far3, 'boss', 2); }
+  { let far4 = null, fd4 = 0; for (const s of reachable) { const d = Math.hypot(s.x - TOWN.x, s.y - TOWN.y); if (d < 43) continue; const m3 = Math.min(...[...monsters.values()].filter((b) => b.type === 'boss').map((b) => Math.hypot(s.x - b.x, s.y - b.y))); if (m3 > 12 && d + m3 > fd4) { fd4 = d + m3; far4 = s; } } if (far4) spawnMonster(far4, 'boss', 3); }
   for (let i = 0; i < 3; i++) { let s; do { s = pick(reachable); } while (Math.hypot(s.x - TOWN.x, s.y - TOWN.y) < 24); spawnMonster(s, 'necro'); }
 })();
 
@@ -346,6 +348,7 @@ const ACH = [
   { id: 'chest10', n: '보물 사냥꾼', d: '보물 상자 10개 열기', g: 400, ok: (p) => p.ach.chests >= 10 },
   { id: 'shrine10', n: '제단의 축복', d: '제단 10번 사용', g: 400, ok: (p) => p.ach.shrines >= 10 },
   { id: 'herb50', n: '약초꾼', d: '약초 50개 채집', g: 400, ok: (p) => p.ach.herbsAll >= 50 },
+  { id: 'king', n: '오우거 왕 처치', d: '오우거 왕(지옥 지대 보스) 처치', g: 2500, ok: (p) => p.ach.kings >= 1 },
   { id: 'queen', n: '피의 여왕 처치', d: '블러드 퀸 처치', g: 1000, ok: (p) => p.ach.queens >= 1 },
   { id: 'hell', n: '지옥의 문턱', d: '지옥 지대(마을에서 43칸 이상) 도달', g: 800, ok: (p) => p.ach.hell >= 1 },
   { id: 'frost', n: '얼어붙은 땅', d: '얼음 지대(마을에서 38칸 이상) 도달', g: 400, ok: (p) => p.ach.ice >= 1 },
@@ -439,8 +442,8 @@ function cleanStash(a) {
   return a.filter((it) => it && typeof it === 'object' && typeof it.name === 'string' && (it.type === 'gear' || it.type === 'potion')).slice(0, STASH_MAX).map((it) => { it.id = uid(); return it; });
 }
 function cleanAch(a) {
-  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, hell: 0, rifts: 0, chests: 0, shrines: 0, herbsAll: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
-  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'hell', 'rifts', 'chests', 'shrines', 'herbsAll', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
+  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, kings: 0, hell: 0, rifts: 0, chests: 0, shrines: 0, herbsAll: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
+  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'kings', 'hell', 'rifts', 'chests', 'shrines', 'herbsAll', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
   if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
   return o;
 }
@@ -779,7 +782,7 @@ function killMonster(m, p) {
   m.hit = m.hit || new Set(); m.hit.add(p.id); // everyone who helped (within range) shares the kill
   const team = [...m.hit].map((id) => players.get(id)).filter((q) => q && dist(q, m) < 22);
   for (const q of [...team]) for (const r of partyOf(q)) if (!team.includes(r) && !r.dead && !inTown(r) && dist(r, m) < 40) team.push(r); // party members share the kill if nearby
-  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1) * (q.diff ? 1.5 : 1) * (bloodMoon ? 2 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant === 1) q.ach.queens++; if (m.variant === 2) q.ach.liches++; } checkAch(q); } }
+  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1) * (q.diff ? 1.5 : 1) * (bloodMoon ? 2 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant === 1) q.ach.queens++; if (m.variant === 2) q.ach.liches++; if (m.variant === 3) q.ach.kings++; } checkAch(q); } }
   if (m.affix === 'boom') { events.push({ t: 'boom', x: m.x, y: m.y }); for (const q of players.values()) if (!q.dead && dist(q, m) < 3) hurtPlayer(q, m.dmg * 2, m); }
   const boss = m.type === 'boss';
   if (m.bounty) { const bg = 120 * m.lvl; for (const q of team) { q.gold += bg; log(q, `📜 현상금 +${bg}G!`, '#ffd24a'); gainRep(q, 15); q.dirty = true; } broadcastChat(null, `📜 ${p.name} 님이 ${m.name}을(를) 처치하고 현상금을 받았습니다!`); }
