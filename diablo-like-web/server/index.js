@@ -413,6 +413,9 @@ function titleCmd(p, rest) {
   const a = earned[(parseInt(r, 10) | 0) - 1]; if (!a) return log(p, '해당 번호의 칭호가 없습니다. /칭호 로 목록을 확인하세요.', '#ff8855');
   p.title = a.n.slice(0, 12); p.dirty = true; savePlayer(p); log(p, `🏷 칭호 '${p.title}' 장착!`, '#ffd24a');
 }
+function helpCmd(p) {
+  for (const l of ['📖 채팅(💬) 명령어', '/파티 이름 · /수락 · /탈퇴 — 파티', '/거래 이름 · /거래수락 — 플레이어 거래', '/길드 이름 · /길 메시지 · /길드탈퇴 — 길드', '/특성 — Lv10·20·30 특성 선택', '/합성 무기|투구|갑옷|신발|반지 — 장비 3개 합성(마을)', '/난이도 악몽|보통 — 난이도(보스 처치 후)', '/칭호 — 업적 칭호', '/춤 /인사 /웃음 /박수 /울음 /도발 /절 — 이모트', '🐎 탈것 · 🐺 동물 친구 · 🌀 웨이포인트(🎒창)는 버튼으로 사용']) log(p, l, '#ffe08a');
+}
 function guildCmd(p, c0, rest) {
   if (c0 === '길') { // guild chat
     const t = rest.replace(/[\u0000-\u001f]/g, '').slice(0, 100).trim(); if (!p.guild) return log(p, '길드가 없습니다. /길드 이름 으로 가입하세요.', '#ff8855');
@@ -829,7 +832,7 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
+      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '도움말' || c0 === '도움') helpCmd(p); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
