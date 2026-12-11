@@ -202,6 +202,17 @@ function spawnGoblin() {
   broadcastChat(null, `💰 보물 고블린이 출현했습니다! 위치 (${Math.round(g.x)}, ${Math.round(g.y)}) — 90초 안에 잡으세요!`);
 }
 setInterval(spawnGoblin, GOBLIN_EVERY);
+// bounty: now and then a normal monster becomes a wanted target worth extra gold
+const BOUNTY_EVERY = (parseInt(process.env.BOUNTY_EVERY_SEC, 10) || 600) * 1000;
+function spawnBounty() {
+  if (![...monsters.values()].every((m) => !m.bounty)) return;
+  const c = [...monsters.values()].filter((m) => m.type !== 'boss' && m.type !== 'goblin' && !m.minionOf && !m.elite && !m.variant && dist(m, TOWN) > 14);
+  if (!c.length) return; const m = pick(c);
+  m.bounty = true; m.name = '현상수배 ' + m.name; m.maxhp = Math.round(m.maxhp * 3); m.hp = m.maxhp; m.dmg *= 1.3; m.xp *= 4; m.elite = 1;
+  const dx = m.x - TOWN.x, dy = m.y - TOWN.y, dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? '동쪽' : '서쪽') : (dy > 0 ? '남쪽' : '북쪽');
+  broadcastChat(null, `📜 현상수배! ${m.name} (Lv.${m.lvl})이(가) 마을 ${dir} ${Math.round(dist(m, TOWN))}칸 부근에 나타났습니다. 처치하면 큰 보상!`);
+}
+setInterval(spawnBounty, BOUNTY_EVERY);
 // shrines: touch to get a timed buff (Diablo 2 style)
 const SHRINES = [['power', '힘의 제단', '공격력 +40%'], ['haste', '신속의 제단', '이동 속도 +40%'], ['wisdom', '지혜의 제단', '경험치 +50%'], ['life', '생명의 제단', '체력·마나 전부 회복']];
 const SHRINE_BUFF_SEC = 45, SHRINE_CD_SEC = +process.env.SHRINE_CD_SEC || 90;
@@ -493,6 +504,7 @@ function killMonster(m, p) {
   for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant === 1) q.ach.queens++; if (m.variant === 2) q.ach.liches++; } checkAch(q); } }
   if (m.affix === 'boom') { events.push({ t: 'boom', x: m.x, y: m.y }); for (const q of players.values()) if (!q.dead && dist(q, m) < 3) hurtPlayer(q, m.dmg * 2, m); }
   const boss = m.type === 'boss';
+  if (m.bounty) { const bg = 120 * m.lvl; for (const q of team) { q.gold += bg; log(q, `📜 현상금 +${bg}G!`, '#ffd24a'); gainRep(q, 15); q.dirty = true; } broadcastChat(null, `📜 ${p.name} 님이 ${m.name}을(를) 처치하고 현상금을 받았습니다!`); }
   if (!m.minionOf && m.type !== 'goblin') { const now = Date.now(); p.streak = now - (p.streakAt || 0) < 6000 ? (p.streak | 0) + 1 : 1; p.streakAt = now; if (p.streak % 5 === 0) { const bonus = Math.max(1, Math.round(m.xp * 0.5 * Math.min(5, p.streak / 5))); gainXp(p, bonus); log(p, `🔥 ${p.streak}연속 처치! 보너스 경험치 +${bonus}`, '#ffaa33'); } }
   if (m.type === 'goblin') { broadcastChat(null, `💰 ${p.name} 님이 보물 고블린을 잡았습니다!`); for (let i = 0; i < 6; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, { id: uid(), type: 'gold', amt: ri(40, 90) * Math.max(1, m.lvl), name: '골드', rarity: 'normal' }); for (let i = 0; i < 3; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(2, m.lvl + 2), i === 0 ? 'rare' : false, true)); }
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
