@@ -410,8 +410,8 @@ function recalc(p) {
   p.hp = Math.min(p.hp, hp); p.mp = Math.min(p.mp, mp);
 }
 const SKILLS = { 1: { mana: 6, cd: 0.45, lvl: 1 }, 2: { mana: 16, cd: 3, lvl: 3 }, 3: { mana: 9, cd: 1.6, lvl: 5 }, 4: { mana: 12, cd: 5, lvl: 7 } };
-let saves = {};
-try { saves = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); } catch (e) { saves = {}; }
+let saves = Object.create(null);
+try { saves = Object.assign(Object.create(null), JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'))); } catch (e) { saves = Object.create(null); }
 let saveTimer = null;
 function writeSaves() { saveTimer = null; const names = Object.keys(saves); if (names.length > MAX_SAVES) { names.sort((a, b) => saves[a].level - saves[b].level).slice(0, names.length - MAX_SAVES).forEach((n) => { if (![...players.values()].some((q) => q.name === n)) delete saves[n]; }); } try { fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true }); fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(saves)); fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE); } catch (e) { console.error('save failed', e.message); } }
 function savePlayer(p) {
@@ -437,10 +437,30 @@ function cleanAch(a) {
   if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
   return o;
 }
+const ITEM_CAP = (il, k) => (k === 'crit' ? 60 : k === 'ls' ? 30 : k === 'mf' ? 300 : (il + 5) * 14);
+function sanitizeItem(it, slotWanted) {
+  if (!it || typeof it !== 'object') return null;
+  const type = it.type === 'potion' || it.type === 'charm' ? it.type : it.type === 'gear' ? 'gear' : null; if (!type) return null;
+  const o = { id: uid(), type, rarity: ['normal', 'magic', 'rare', 'unique'].includes(it.rarity) ? it.rarity : 'normal', name: String(it.name || '?').slice(0, 60) };
+  if (type === 'potion') { o.kind = it.kind === 'mp' ? 'mp' : 'hp'; o.amt = Math.max(1, Math.min(1500, +it.amt | 0 || 30)); return o; }
+  o.ilvl = Math.max(1, Math.min(80, +it.ilvl | 0 || 1));
+  if (type === 'charm') o.slot = 'charm'; else { if (!SLOTS.includes(it.slot) || (slotWanted && it.slot !== slotWanted)) return null; o.slot = it.slot; }
+  for (const k of ['dmg', 'def', 'hp', 'mp', 'crit', 'ls', 'mf']) { const v = +it[k]; o[k] = Number.isFinite(v) ? Math.max(0, Math.min(ITEM_CAP(o.ilvl, k), Math.round(v))) : 0; }
+  if (it.up > 0) o.up = Math.min(5, it.up | 0); if (typeof it.set === 'string' && SETS[it.set]) o.set = it.set;
+  return o;
+}
+function sanitizeSave(s) {
+  const o = { ...s }; o.level = Math.max(1, Math.min(99, +s.level | 0 || 1)); o.xp = Math.max(0, Math.min(1e12, +s.xp || 0)); o.gold = Math.max(0, Math.min(1e9, Math.floor(+s.gold || 0)));
+  o.inv = (Array.isArray(s.inv) ? s.inv : []).map((it) => sanitizeItem(it)).filter(Boolean).slice(0, INV_MAX);
+  o.equip = {}; if (s.equip && typeof s.equip === 'object') for (const k of SLOTS) { const it = sanitizeItem(s.equip[k], k); if (it && it.type === 'gear') o.equip[k] = it; }
+  const st = s.stats && typeof s.stats === 'object' ? s.stats : {}; o.stats = {}; let budget = Math.max(0, (o.level - 1) * 5); for (const k of ['str', 'dex', 'vit', 'ene']) { const v = Math.max(0, Math.min(budget, +st[k] | 0)); o.stats[k] = v; budget -= v; }
+  return o;
+}
+process.on('uncaughtException', (e) => { console.error('uncaught', e && e.stack || e); }); // one bad message must not take the whole game server down
 function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
-  if (c && (!s || c.level >= s.level)) s = c; // browser-held signed save survives server restarts (e.g. free hosting)
-  if (s) { for (const it of s.inv) it.id = uid(); for (const k in s.equip) s.equip[k].id = uid(); }
+  if (c && !s) s = c; // browser-held signed save is used only when the server has none (e.g. free hosting restarted); the server save is authoritative so an old blob cannot be replayed
+  if (s) { s = sanitizeSave(s); }
   const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), stash: cleanStash(s && s.stash), wp: cleanWp(s && s.wp), wpTo: null, daily: cleanDaily(s && s.daily), login: cleanLogin(s && s.login), bank: s ? Math.max(0, Math.min(1e9, s.bank | 0)) : 0, herbs: s && s.herbs > 0 ? Math.min(9999, s.herbs | 0) : 0, title: s && typeof s.title === 'string' ? s.title.slice(0, 12) : '', diff: s && s.diff === 1 ? 1 : 0, tal: (s && Array.isArray(s.tal) ? s.tal : []).slice(0, 3).map((v) => (v === 1 || v === 2 ? v : 0)).concat([0, 0, 0]).slice(0, 3), pet: s && s.pet ? 1 : 0, petOn: false, pe: null, petCd: 0, guild: s && typeof s.guild === 'string' ? s.guild.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8) : '', rested: s && s.rested > 0 ? Math.min(1e7, +s.rested) : 0, rep: s && s.rep > 0 ? Math.min(1e7, s.rep | 0) : 0, mount: s && s.mount ? (s.mount === 2 ? 2 : 1) : 0, mounted: false, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
@@ -476,7 +496,7 @@ function craftCmd(p, rest) {
 }
 const EMOTES = { 춤: ['💃', '춤을 춥니다'], 인사: ['👋', '인사합니다'], 웃음: ['😄', '크게 웃습니다'], 박수: ['👏', '박수를 칩니다'], 울음: ['😭', '웁니다'], 도발: ['😈', '도발합니다'], 절: ['🙇', '정중히 절합니다'] };
 function emoteCmd(p, c0) {
-  const e = EMOTES[c0]; if (!e) return false; const now = Date.now(); if (p.lastEmote && now - p.lastEmote < 2000) return true; p.lastEmote = now;
+  const e = Object.prototype.hasOwnProperty.call(EMOTES, c0) ? EMOTES[c0] : null; if (!e) return false; const now = Date.now(); if (p.lastEmote && now - p.lastEmote < 2000) return true; p.lastEmote = now;
   for (const q of players.values()) if (dist(q, p) < 24) send(q, { t: 'chat', from: null, text: `${e[0]} ${p.name} 님이 ${e[1]}.`, id: undefined, bub: { id: p.id, text: e[0] } });
   return true;
 }
@@ -1026,7 +1046,7 @@ wss.on('connection', (ws) => {
         if (it.type === 'charm') { log(p, '부적은 인벤토리에 가지고만 있으면 효과가 적용됩니다(앞의 3개).', '#aaddff'); break; }
         const old = p.equip[it.slot]; p.inv.splice(msg.idx | 0, 1); if (old) p.inv.push(old); p.equip[it.slot] = it; recalc(p); p.dirty = true; savePlayer(p); break;
       }
-      case 'unequip': { const it = p.equip[msg.slot]; if (it && p.inv.length < INV_MAX) { delete p.equip[msg.slot]; p.inv.push(it); recalc(p); p.dirty = true; savePlayer(p); } break; }
+      case 'unequip': { const it = SLOTS.includes(msg.slot) ? p.equip[msg.slot] : null; if (it && p.inv.length < INV_MAX) { delete p.equip[msg.slot]; p.inv.push(it); recalc(p); p.dirty = true; savePlayer(p); } break; }
       case 'potion': { // quick use first potion of kind
         const i = p.inv.findIndex((x) => x.type === 'potion' && x.kind === msg.kind); if (i < 0) { log(p, '포션이 없습니다.', '#ff8855'); break; }
         const it = p.inv.splice(i, 1)[0]; if (it.kind === 'hp') p.hp = Math.min(p.maxhp, p.hp + it.amt); else p.mp = Math.min(p.maxmp, p.mp + it.amt);
@@ -1063,12 +1083,12 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '도움말' || c0 === '도움') helpCmd(p); else if (c0 === '초기화') respecCmd(p, r0.join(' ')); else if (c0 === '귓' || c0 === '귓속말' || c0 === 'w') whisperCmd(p, r0.join(' ')); else if (c0 === '답' || c0 === '답장') { if (p.lastWhisper) whisperCmd(p, p.lastWhisper + ' ' + r0.join(' ')); else log(p, '답장할 귓속말이 없습니다.', '#ff8855'); } else if (c0 === '정리') bulkSellCmd(p, r0.join(' ')); else if (c0 === '자동물약') autoPotCmd(p); else if (c0 === '위치') whereCmd(p); else if (c0 === '영약') elixirCmd(p); else if (c0 === '이벤트') eventCmd(p); else if (c0 === '낚시') fishCmd(p); else if (c0 === '가방정리' || c0 === '정렬') sortInvCmd(p); else if (c0 === '저금' || c0 === '출금' || c0 === '잔액') bankCmd(p, c0, r0.join(' ')); else if (c0 === '통계') statsCmd(p); else if (c0 === '랭킹') rankCmd(p, r0.join(' ')); else if (c0 === '주사위' || c0 === '내기' || c0 === '내기수락') rollCmd(p, c0, r0.join(' ')); else if (c0 === '강화') enhanceCmd(p, r0.join(' ')); else if (c0 === '탈것강화') mountUpCmd(p); else if (c0 === '정보') inspectCmd(p, r0.join(' ')); else if (c0 === '송금') giftCmd(p, r0.join(' ')); else if (c0 === '균열') riftCmd(p); else if (c0 === '조제') brewCmd(p, r0.join(' ')); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
+      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '도움말' || c0 === '도움') helpCmd(p); else if (c0 === '초기화') respecCmd(p, r0.join(' ')); else if (c0 === '귓' || c0 === '귓속말' || c0 === 'w') whisperCmd(p, r0.join(' ')); else if (c0 === '답' || c0 === '답장') { if (p.lastWhisper) whisperCmd(p, p.lastWhisper + ' ' + r0.join(' ')); else log(p, '답장할 귓속말이 없습니다.', '#ff8855'); } else if (c0 === '정리') bulkSellCmd(p, r0.join(' ')); else if (c0 === '자동물약') autoPotCmd(p); else if (c0 === '위치') whereCmd(p); else if (c0 === '영약') elixirCmd(p); else if (c0 === '이벤트') eventCmd(p); else if (c0 === '낚시') fishCmd(p); else if (c0 === '가방정리' || c0 === '정렬') sortInvCmd(p); else if (c0 === '저금' || c0 === '출금' || c0 === '잔액') bankCmd(p, c0, r0.join(' ')); else if (c0 === '통계') statsCmd(p); else if (c0 === '랭킹') rankCmd(p, r0.join(' ')); else if (c0 === '주사위' || c0 === '내기' || c0 === '내기수락') rollCmd(p, c0, r0.join(' ')); else if (c0 === '강화') enhanceCmd(p, r0.join(' ')); else if (c0 === '탈것강화') mountUpCmd(p); else if (c0 === '정보') inspectCmd(p, r0.join(' ')); else if (c0 === '송금') giftCmd(p, r0.join(' ')); else if (c0 === '균열') riftCmd(p); else if (c0 === '조제') brewCmd(p, r0.join(' ')); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (Object.prototype.hasOwnProperty.call(EMOTES, c0)) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
     clearInterval(rl);
-    if (p && players.get(p.id) === p) { if (p.trade) endTrade(p, `${p.name} 님의 접속이 끊겨 거래가 취소되었습니다.`); leaveParty(p); savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
+    if (p && players.get(p.id) === p) { bets.delete(p.id); for (const [k, v] of bets) if (v.from === p.id) bets.delete(k); if (p.trade) endTrade(p, `${p.name} 님의 접속이 끊겨 거래가 취소되었습니다.`); leaveParty(p); savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
   });
   ws.on('error', () => {});
 });
