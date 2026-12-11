@@ -115,6 +115,14 @@ const PREFIX = [['Sturdy', { def: 1.4 }], ['Sharp', { dmg: 1.4 }], ['Vital', { h
 const SUFFIX = [['of the Bear', { hp: 1.2 }], ['of Flame', { dmg: 1.2 }], ['of the Sage', { mp: 1.2 }], ['of Stone', { def: 1.2 }], ['of Doom', { dmg: 1, hp: 0.6 }], ['of the Leech', { ls: 1 }], ['of Fury', { crit: 1, dmg: 0.5 }]];
 const UNIQUE_NAMES = ['Bonelord\'s Reaver', 'Crown of the Fallen King', 'Heart of the Abyss', 'Ashen Treads', 'Ring of Ending'];
 const RARE_NAMES = ['Doom Edge', 'Soul Reaver', 'Grim Visage', 'Dusk Bastion', 'Night Stride', 'Blood Oath', 'Ash Song', 'Wraith Bane'];
+// item sets: some rare items and every unique belong to a set; wearing 2 / 3 pieces of one set grants bonuses
+const SETS = {
+  bone: { n: '뼈 군주', b2: { dmg: 8 }, b3: { dmg: 12, ls: 3 }, t2: '공격력 +8', t3: '공격력 +12, 흡혈 +3%' },
+  abyss: { n: '심연', b2: { hp: 40 }, b3: { hp: 60, crit: 6 }, t2: '체력 +40', t3: '체력 +60, 치명타 +6%' },
+  ash: { n: '잿빛', b2: { def: 6 }, b3: { def: 8, mp: 30 }, t2: '방어력 +6', t3: '방어력 +8, 마나 +30' },
+};
+const SET_IDS = Object.keys(SETS);
+function setCounts(p) { const c = {}; for (const sl of SLOTS) { const it = p.equip[sl]; if (it && it.set && SETS[it.set]) c[it.set] = (c[it.set] || 0) + 1; } return c; }
 function genItem(ilvl, forceRare, minMagic) {
   const slot = pick(SLOTS), roll = rnd();
   const rarity = forceRare === 'unique' ? 'unique' : forceRare || roll > 0.95 ? 'rare' : (roll > 0.7 || minMagic) ? 'magic' : 'normal';
@@ -131,6 +139,7 @@ function genItem(ilvl, forceRare, minMagic) {
   if (rarity === 'magic') { if (rnd() < 0.5) { const [n, mods] = pick(PREFIX); it.name = n + ' ' + it.name; add(mods); } else { const [n, mods] = pick(SUFFIX); it.name += ' ' + n; add(mods); } }
   if (rarity === 'rare') { const [, a] = pick(PREFIX), [, b] = pick(SUFFIX); add(a); add(b); it.name = pick(RARE_NAMES) + ' (' + base + ')'; }
   if (rarity === 'unique') { const [, a] = pick(PREFIX), [, b] = pick(SUFFIX); add(a); add(b); add({ crit: 1, ls: 1 }); it.name = pick(UNIQUE_NAMES) + ' (' + base + ')'; }
+  if (rarity === 'unique' || (rarity === 'rare' && rnd() < 0.25)) { it.set = pick(SET_IDS); it.name = `[${SETS[it.set].n}] ` + it.name; }
   return it;
 }
 function genPotion(ilvl) { const hp = rnd() < 0.6; return { id: uid(), type: 'potion', kind: hp ? 'hp' : 'mp', rarity: 'normal', name: hp ? 'Healing Potion' : 'Mana Potion', amt: 30 + ilvl * 10 }; }
@@ -229,6 +238,8 @@ function recalc(p) {
   const st = p.stats; let dmg = 4 + p.level * 1.8 + st.str * 0.8, def = 1 + p.level + Math.floor(st.dex * 0.5), hp = 80 + p.level * 14 + st.vit * 5, mp = 30 + p.level * 5 + st.ene * 3;
   for (const s of SLOTS) { const it = p.equip[s]; if (it) { dmg += it.dmg; def += it.def; hp += it.hp; mp += it.mp; } }
   p.crit = 10 + Math.floor(st.dex * 0.15); p.ls = 0; for (const s of SLOTS) { const it = p.equip[s]; if (it) { p.crit += it.crit || 0; p.ls += it.ls || 0; } }
+  const sc = setCounts(p); p.sets = [];
+  for (const id in sc) { const S = SETS[id], n = sc[id]; p.sets.push({ n: S.n, c: n, t2: S.t2, t3: S.t3 }); for (const [need, b] of [[2, S.b2], [3, S.b3]]) if (n >= need) { dmg += b.dmg || 0; def += b.def || 0; hp += b.hp || 0; mp += b.mp || 0; p.crit += b.crit || 0; p.ls += b.ls || 0; } }
   p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp;
   p.hp = Math.min(p.hp, hp); p.mp = Math.min(p.mp, mp);
 }
@@ -269,7 +280,7 @@ function createPlayer(ws, name, blob) {
 }
 function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(msg); stats.bytes += str.length; p.ws.send(str); } }
 function log(p, text, color) { send(p, { t: 'log', text, color }); }
-function sendInv(p) { send(p, { t: 'inv', stash: p.stash, ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
+function sendInv(p) { send(p, { t: 'inv', sets: p.sets || [], stash: p.stash, ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
 function gainXp(p, amt) {
   p.xp += amt;
   while (p.xp >= xpNext(p.level)) {
