@@ -141,6 +141,7 @@ const MDEF = {
   zombie: { name: 'Zombie', hp: 38, dmg: 5, spd: 1.7, xp: 10, cd: 1.4 },
   fallen: { name: 'Fallen One', hp: 16, dmg: 3, spd: 3.6, xp: 7, cd: 0.9 },
   archer: { name: 'Bone Archer', hp: 18, dmg: 5, spd: 2.2, xp: 12, cd: 1.8, ranged: true },
+  goblin: { name: '보물 고블린', hp: 90, dmg: 0, spd: 4.6, xp: 60, cd: 9 },
   wraith: { name: 'Wraith', hp: 50, dmg: 9, spd: 3.0, xp: 22, cd: 1.0 },
   demon: { name: 'Blood Demon', hp: 75, dmg: 11, spd: 2.8, xp: 24, cd: 1.1 },
   necro: { name: 'Necromancer', hp: 150, dmg: 11, spd: 2.2, xp: 130, cd: 2.2, ranged: true },
@@ -162,7 +163,7 @@ function spawnMonster(spot, forceType, variant) {
   const def = MDEF[type];
   const lvl = type === 'boss' ? (variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
-  m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && lvl >= 3 && rnd() < 0.08;
+  m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) {
     m.affix = pick(['fast', 'vamp', 'boom']); m.name = `챔피언(${m.affix === 'fast' ? '신속' : m.affix === 'vamp' ? '흡혈' : '폭발'}) ` + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3;
     if (m.affix === 'fast') m.spd *= 1.35;
@@ -180,6 +181,16 @@ function spawnMonster(spot, forceType, variant) {
   spawnMonster(far2, 'boss', 1);
   for (let i = 0; i < 3; i++) { let s; do { s = pick(reachable); } while (Math.hypot(s.x - TOWN.x, s.y - TOWN.y) < 24); spawnMonster(s, 'necro'); }
 })();
+
+// world event: a treasure goblin appears now and then
+const GOBLIN_EVERY = (parseInt(process.env.GOBLIN_EVERY_SEC, 10) || 480) * 1000;
+function spawnGoblin() {
+  if (!players.size || [...monsters.values()].some((q) => q.type === 'goblin')) return;
+  const spots = reachable.filter((s) => dist(s, TOWN) > 14 && dist(s, TOWN) < 34); if (!spots.length) return;
+  const g = spawnMonster(pick(spots), 'goblin'); g.ttl = 90; g.elite = false; g.lvl = Math.max(4, g.lvl);
+  broadcastChat(null, `💰 보물 고블린이 출현했습니다! 위치 (${Math.round(g.x)}, ${Math.round(g.y)}) — 90초 안에 잡으세요!`);
+}
+setInterval(spawnGoblin, GOBLIN_EVERY);
 
 // ---------- players ----------
 const skillPoints = (p) => (p.level - 1) - [1, 2, 3, 4].reduce((a, k) => a + p.skills[k] - 1, 0);
@@ -297,13 +308,14 @@ function killMonster(m, p) {
   for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant) q.ach.queens++; } checkAch(q); } }
   if (m.affix === 'boom') { events.push({ t: 'boom', x: m.x, y: m.y }); for (const q of players.values()) if (!q.dead && dist(q, m) < 3) hurtPlayer(q, m.dmg * 2, m); }
   const boss = m.type === 'boss';
+  if (m.type === 'goblin') { broadcastChat(null, `💰 ${p.name} 님이 보물 고블린을 잡았습니다!`); for (let i = 0; i < 6; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, { id: uid(), type: 'gold', amt: ri(40, 90) * Math.max(1, m.lvl), name: '골드', rarity: 'normal' }); for (let i = 0; i < 3; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(2, m.lvl + 2), i === 0 ? 'rare' : false, true)); }
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
   addDrop(m.x, m.y, { id: uid(), type: 'gold', amt: gold, name: gold + ' 골드', rarity: 'normal' });
   const n = boss ? 4 : m.elite ? 2 : (rnd() < 0.28 ? 1 : 0);
   for (let i = 0; i < n; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), boss ? 'unique' : false, m.elite));
   if (rnd() < 0.2) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
-  if (m.minionOf) return;
+  if (m.minionOf || m.type === 'goblin') return;
   setTimeout(() => { const s = boss || m.type === 'necro' ? m.home : pick(reachable); spawnMonster(s, boss ? 'boss' : m.type === 'necro' ? 'necro' : undefined, boss ? m.variant : 0); }, boss ? 120000 : m.type === 'necro' ? 60000 : 18000);
 }
 function addDrop(x, y, item) {
@@ -381,6 +393,13 @@ function pickUp(p, d) {
 const rarityColor = (r) => r === 'unique' ? '#ff9a2a' : r === 'rare' ? '#ffe066' : r === 'magic' ? '#6f8fff' : '#dddddd';
 
 function stepMonster(m) {
+  if (m.type === 'goblin') { // treasure goblin: never fights, runs from players, vanishes after a while
+    m.ttl -= DT; m.slow = Math.max(0, m.slow - DT); m.atk = 0;
+    if (m.ttl <= 0) { monsters.delete(m.id); broadcastChat(null, '💨 보물 고블린이 사라졌습니다...'); return; }
+    let np = null, nd = 11; for (const p of players.values()) { if (p.dead) continue; const d = dist(p, m); if (d < nd) { nd = d; np = p; } }
+    if (np) { const ux = (m.x - np.x) / nd, uy = (m.y - np.y) / nd, sp = m.spd * (m.slow > 0 ? 0.5 : 1) * DT; m.face = ux - uy >= 0 ? 1 : -1; const ox = m.x, oy = m.y; moveEnt(m, m.x + ux * sp + (rnd() - .5) * sp, m.y + uy * sp + (rnd() - .5) * sp); if (Math.hypot(m.x - ox, m.y - oy) < sp * 0.3) moveEnt(m, m.x - uy * sp, m.y + ux * sp); }
+    return;
+  }
   m.cd -= DT; m.slow = Math.max(0, m.slow - DT); m.atk = Math.max(0, m.atk - DT); m.repath -= DT;
   let tgt = m.target ? players.get(m.target) : null;
   if (tgt && (tgt.dead || inTown(tgt) || dist(tgt, m.home) > 22)) { tgt = null; m.target = null; }
