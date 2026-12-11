@@ -348,6 +348,12 @@ const ACH = [
   { id: 'l10', n: '숙련자', d: '레벨 10 달성', g: 200, ok: (p) => p.level >= 10 },
   { id: 'l20', n: '베테랑', d: '레벨 20 달성', g: 600, ok: (p) => p.level >= 20 },
   { id: 'rich', n: '부자', d: '골드 2000 보유', g: 300, ok: (p) => p.gold >= 2000 },
+  { id: 'l30', n: '영웅', d: '레벨 30 달성', g: 1500, ok: (p) => p.level >= 30 },
+  { id: 'rich2', n: '대부호', d: '골드 20000 보유', g: 1000, ok: (p) => p.gold >= 20000 },
+  { id: 'chest25', n: '보물 왕', d: '보물 상자 25개 열기', g: 800, ok: (p) => p.ach.chests >= 25 },
+  { id: 'rift15', n: '균열의 군주', d: '균열 15회 완료', g: 2000, ok: (p) => p.ach.rifts >= 15 },
+  { id: 'k1000', n: '학살자', d: '몬스터 1000마리 처치', g: 1500, ok: (p) => p.ach.kills >= 1000 },
+  { id: 'el50', n: '정예 학살자', d: '정예 몬스터 50마리 처치', g: 1200, ok: (p) => p.ach.elites >= 50 },
 ];
 function checkAch(p) {
   let got = false;
@@ -966,7 +972,7 @@ wss.on('connection', (ws) => {
       if (players.size >= MAX_PLAYERS) return ws.send(JSON.stringify({ t: 'err', text: '서버가 가득 찼습니다. 잠시 후 다시 시도하세요.' }));
       p = createPlayer(ws, name, msg.save); players.set(p.id, p);
       send(p, { t: 'init', achDefs: ACH.map((x) => ({ id: x.id, n: x.n, d: x.d, g: x.g })), token: p.token, id: p.id, w: W, h: H, map: mapString, town: { x: TOWN.x, y: TOWN.y, r: TOWN_R } });
-      dailyLogin(p); sendInv(p); savePlayer(p); log(p, `${name} 님, 환영합니다. 마을 밖으로 나가 몬스터를 처치하세요.`, '#aaddff');
+      dailyLogin(p); checkAch(p); sendInv(p); savePlayer(p); log(p, `${name} 님, 환영합니다. 마을 밖으로 나가 몬스터를 처치하세요.`, '#aaddff');
       broadcastChat(null, `${name} 님이 접속했습니다. (온라인 ${players.size}명)`);
       return;
     }
