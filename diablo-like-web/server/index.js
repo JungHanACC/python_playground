@@ -112,7 +112,7 @@ const BASES = {
   ring: ['Copper Ring', 'Silver Ring', 'Gold Ring'],
 };
 const PREFIX = [['Sturdy', { def: 1.4 }], ['Sharp', { dmg: 1.4 }], ['Vital', { hp: 1 }], ['Arcane', { mp: 1 }], ['Fierce', { dmg: 0.8, hp: 0.5 }], ['Deadly', { crit: 1 }], ['Warded', { def: 0.8, mp: 0.5 }]];
-const SUFFIX = [['of the Bear', { hp: 1.2 }], ['of Flame', { dmg: 1.2 }], ['of the Sage', { mp: 1.2 }], ['of Stone', { def: 1.2 }], ['of Doom', { dmg: 1, hp: 0.6 }], ['of the Leech', { ls: 1 }], ['of Fury', { crit: 1, dmg: 0.5 }]];
+const SUFFIX = [['of the Bear', { hp: 1.2 }], ['of Flame', { dmg: 1.2 }], ['of the Sage', { mp: 1.2 }], ['of Stone', { def: 1.2 }], ['of Doom', { dmg: 1, hp: 0.6 }], ['of the Leech', { ls: 1 }], ['of Fury', { crit: 1, dmg: 0.5 }], ['of Fortune', { mf: 1 }]];
 const UNIQUE_NAMES = ['Bonelord\'s Reaver', 'Crown of the Fallen King', 'Heart of the Abyss', 'Ashen Treads', 'Ring of Ending'];
 const RARE_NAMES = ['Doom Edge', 'Soul Reaver', 'Grim Visage', 'Dusk Bastion', 'Night Stride', 'Blood Oath', 'Ash Song', 'Wraith Bane'];
 // item sets: some rare items and every unique belong to a set; wearing 2 / 3 pieces of one set grants bonuses
@@ -123,19 +123,19 @@ const SETS = {
 };
 const SET_IDS = Object.keys(SETS);
 function setCounts(p) { const c = {}; for (const sl of SLOTS) { const it = p.equip[sl]; if (it && it.set && SETS[it.set]) c[it.set] = (c[it.set] || 0) + 1; } return c; }
-function genItem(ilvl, forceRare, minMagic) {
-  const slot = pick(SLOTS), roll = rnd();
+function genItem(ilvl, forceRare, minMagic, mf) {
+  const slot = pick(SLOTS), roll = mf > 0 ? 1 - rnd() / (1 + mf / 100) : rnd();
   const rarity = forceRare === 'unique' ? 'unique' : forceRare || roll > 0.95 ? 'rare' : (roll > 0.7 || minMagic) ? 'magic' : 'normal';
   const bi = Math.min(BASES[slot].length - 1, Math.floor((ilvl - 1) / 3) + (rnd() < 0.4 ? 1 : 0));
   const base = BASES[slot][clamp(bi, 0, BASES[slot].length - 1)];
-  const it = { id: uid(), type: 'gear', slot, rarity, ilvl, name: base, dmg: 0, def: 0, hp: 0, mp: 0, crit: 0, ls: 0 };
+  const it = { id: uid(), type: 'gear', slot, rarity, ilvl, name: base, dmg: 0, def: 0, hp: 0, mp: 0, crit: 0, ls: 0, mf: 0 };
   const m = rarity === 'unique' ? 1.9 : rarity === 'rare' ? 1.5 : rarity === 'magic' ? 1.2 : 1;
   if (slot === 'weapon') it.dmg = Math.round((2 + ilvl * 1.6) * m * (0.85 + rnd() * 0.3));
   if (slot === 'helm') it.def = Math.round((1 + ilvl * 0.9) * m);
   if (slot === 'armor') it.def = Math.round((2 + ilvl * 1.4) * m);
   if (slot === 'boots') it.def = Math.round((1 + ilvl * 0.6) * m);
   if (slot === 'ring') { it.hp = Math.round(ilvl * 3 * m); }
-  const add = (mods) => { for (const k in mods) it[k] += k === 'crit' ? Math.max(2, Math.round(mods[k] * (2 + ilvl * 0.5))) : k === 'ls' ? Math.max(1, Math.round(mods[k] * (1 + ilvl * 0.25))) : Math.max(1, Math.round(mods[k] * (2 + ilvl * (k === 'hp' || k === 'mp' ? 4 : 1.1)))); };
+  const add = (mods) => { for (const k in mods) it[k] += k === 'crit' ? Math.max(2, Math.round(mods[k] * (2 + ilvl * 0.5))) : k === 'mf' ? Math.max(3, Math.round(mods[k] * (4 + ilvl * 0.8))) : k === 'ls' ? Math.max(1, Math.round(mods[k] * (1 + ilvl * 0.25))) : Math.max(1, Math.round(mods[k] * (2 + ilvl * (k === 'hp' || k === 'mp' ? 4 : 1.1)))); };
   if (rarity === 'magic') { if (rnd() < 0.5) { const [n, mods] = pick(PREFIX); it.name = n + ' ' + it.name; add(mods); } else { const [n, mods] = pick(SUFFIX); it.name += ' ' + n; add(mods); } }
   if (rarity === 'rare') { const [, a] = pick(PREFIX), [, b] = pick(SUFFIX); add(a); add(b); it.name = pick(RARE_NAMES) + ' (' + base + ')'; }
   if (rarity === 'unique') { const [, a] = pick(PREFIX), [, b] = pick(SUFFIX); add(a); add(b); add({ crit: 1, ls: 1 }); it.name = pick(UNIQUE_NAMES) + ' (' + base + ')'; }
@@ -248,7 +248,7 @@ const xpNext = (l) => Math.floor(40 * Math.pow(l, 1.6));
 function recalc(p) {
   const st = p.stats; let dmg = 4 + p.level * 1.8 + st.str * 0.8, def = 1 + p.level + Math.floor(st.dex * 0.5), hp = 80 + p.level * 14 + st.vit * 5, mp = 30 + p.level * 5 + st.ene * 3;
   for (const s of SLOTS) { const it = p.equip[s]; if (it) { dmg += it.dmg; def += it.def; hp += it.hp; mp += it.mp; } }
-  p.crit = 10 + Math.floor(st.dex * 0.15); p.ls = 0; for (const s of SLOTS) { const it = p.equip[s]; if (it) { p.crit += it.crit || 0; p.ls += it.ls || 0; } }
+  p.crit = 10 + Math.floor(st.dex * 0.15); p.ls = 0; p.mf = 0; for (const s of SLOTS) { const it = p.equip[s]; if (it) { p.crit += it.crit || 0; p.ls += it.ls || 0; p.mf += it.mf || 0; } }
   const sc = setCounts(p); p.sets = [];
   for (const id in sc) { const S = SETS[id], n = sc[id]; p.sets.push({ n: S.n, c: n, t2: S.t2, t3: S.t3 }); for (const [need, b] of [[2, S.b2], [3, S.b3]]) if (n >= need) { dmg += b.dmg || 0; def += b.def || 0; hp += b.hp || 0; mp += b.mp || 0; p.crit += b.crit || 0; p.ls += b.ls || 0; } }
   p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp;
@@ -293,7 +293,7 @@ function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(
 function log(p, text, color) { send(p, { t: 'log', text, color }); }
 const MOUNT_COST = 500;
 function cleanWp(w) { const o = {}; if (w && typeof w === 'object') for (const z of [2, 3, 4]) { const q = w[z]; if (q && Number.isFinite(q.x) && Number.isFinite(q.y) && q.x > 1 && q.y > 1 && q.x < W - 1 && q.y < H - 1) o[z] = { x: +q.x, y: +q.y }; } return o; }
-function sendInv(p) { send(p, { t: 'inv', mount: p.mount, wp: Object.keys(p.wp).map(Number), sets: p.sets || [], stash: p.stash, ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
+function sendInv(p) { send(p, { t: 'inv', mount: p.mount, wp: Object.keys(p.wp).map(Number), sets: p.sets || [], stash: p.stash, ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, mf: p.mf | 0, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
 function gainXp(p, amt) {
   p.xp += amt;
   while (p.xp >= xpNext(p.level)) {
@@ -407,8 +407,8 @@ function killMonster(m, p) {
   if (m.type === 'goblin') { broadcastChat(null, `💰 ${p.name} 님이 보물 고블린을 잡았습니다!`); for (let i = 0; i < 6; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, { id: uid(), type: 'gold', amt: ri(40, 90) * Math.max(1, m.lvl), name: '골드', rarity: 'normal' }); for (let i = 0; i < 3; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(2, m.lvl + 2), i === 0 ? 'rare' : false, true)); }
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
   addDrop(m.x, m.y, { id: uid(), type: 'gold', amt: gold, name: gold + ' 골드', rarity: 'normal' });
-  const n = boss ? 4 : m.elite ? 2 : (rnd() < 0.28 ? 1 : 0);
-  for (let i = 0; i < n; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), boss ? 'unique' : false, m.elite));
+  const mfp = p.mf | 0, n = boss ? 4 : m.elite ? 2 : (rnd() < 0.28 * (1 + mfp / 100) ? 1 : 0);
+  for (let i = 0; i < n; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), boss ? 'unique' : false, m.elite, mfp));
   if (rnd() < 0.2) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
   if (m.minionOf || m.type === 'goblin') return;
