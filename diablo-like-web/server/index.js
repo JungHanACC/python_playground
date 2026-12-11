@@ -506,7 +506,7 @@ function gainXp(p, amt) {
   p.xp += amt;
   while (p.xp >= xpNext(p.level)) {
     p.xp -= xpNext(p.level); p.level++; recalc(p); p.hp = p.maxhp; p.mp = p.maxmp;
-    events.push({ t: 'lvl', x: p.x, y: p.y, id: p.id }); log(p, `레벨 업! Lv.${p.level} 달성`, '#ffd24a'); checkAch(p); broadcastChat(null, `${p.name} 님이 Lv.${p.level}에 도달했습니다!`); if (TALENTS.some((t, k) => t.lvl === p.level && !p.tal[k])) log(p, '🌟 새 특성을 고를 수 있습니다! 채팅에 /특성 을 입력하세요.', '#ffe08a');
+    events.push({ t: 'lvl', x: p.x, y: p.y, id: p.id }); log(p, `레벨 업! Lv.${p.level} 달성`, '#ffd24a'); checkAch(p); broadcastChat(null, `${p.name} 님이 Lv.${p.level}에 도달했습니다!`); if (p.level % 10 === 0) { const g = p.level * 100; p.gold += g; for (let q = 0; q < 2 && p.inv.length < INV_MAX; q++) p.inv.push(genRejuv(p.level)); log(p, `🎁 Lv.${p.level} 기념 보상: ${g}G와 회복의 물약!`, '#ffd24a'); } if (TALENTS.some((t, k) => t.lvl === p.level && !p.tal[k])) log(p, '🌟 새 특성을 고를 수 있습니다! 채팅에 /특성 을 입력하세요.', '#ffe08a');
     p.dirty = true;
   }
 }
