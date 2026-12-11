@@ -258,6 +258,10 @@ function stepChests() {
     for (const p of players.values()) {
       if (p.dead > 0 || inTown(p) || Math.hypot(p.x - c.x, p.y - c.y) > 1.3) continue;
       c.cd = 120; const lv = Math.max(1, Math.min(12, 1 + Math.floor((dist(c, TOWN) - TOWN_R - 3) / 5)) + (dist(c, TOWN) >= 38 ? 3 : 0) + (dist(c, TOWN) >= 43 ? 3 : 0));
+      if (rnd() < (parseFloat(process.env.MIMIC_CHANCE) || 0.1)) { // mimic: the chest bites back
+        const m = spawnMonster({ x: c.x, y: c.y }, 'ogre', 0, true); m.pack = true; m.mimic = true; m.elite = 1; m.name = '미믹'; m.lvl = Math.max(m.lvl, lv); m.maxhp = Math.round(m.maxhp * 2.2); m.hp = m.maxhp; m.dmg *= 1.3; m.xp *= 3; m.target = p.id;
+        log(p, '😱 상자는 미믹이었습니다! 쓰러뜨리면 보물을 줍니다.', '#ff7a5a'); events.push({ t: 'boom', x: c.x, y: c.y }); break;
+      }
       const n = ri(1, 2); for (let i = 0; i < n; i++) addDrop(c.x + rnd() - .5, c.y + rnd() - .5, genItem(lv, rnd() < 0.15 ? 'rare' : false, true, p.mf | 0));
       const g = ri(8, 16) * lv; addDrop(c.x, c.y + .5, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' });
       log(p, '📦 보물 상자를 열었습니다!', '#ffd24a'); p.ach.chests++; checkAch(p); events.push({ t: 'heal', x: c.x, y: c.y, k: 'mp' }); break;
@@ -835,6 +839,7 @@ function killMonster(m, p) {
   if (rnd() < 0.2) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
   if (rnd() < (boss ? 0.6 : m.elite ? 0.12 : 0.025)) addDrop(m.x + rnd() * 0.6, m.y + rnd() * 0.6, genRejuv(m.lvl));
   if (boss || rnd() < 0.035 * (1 + mfp / 100)) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genCharm(Math.max(1, m.lvl)));
+  if (m.mimic) { for (let i = 0; i < 3; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), i === 0 ? 'rare' : false, true, mfp + 30)); const g = 40 * Math.max(1, m.lvl); addDrop(m.x, m.y + .5, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' }); log(p, '🎁 미믹이 보물을 쏟아냈습니다!', '#ffd24a'); }
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
   if (m.rift) { riftKill(m, p, team); return; }
   if (m.minionOf || m.type === 'goblin') return;
