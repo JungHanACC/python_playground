@@ -12,6 +12,19 @@ const Snd = (() => {
     const s = ac.createBufferSource(), g = ac.createGain(), fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = f; g.gain.value = v; s.buffer = b; s.connect(fl); fl.connect(g); g.connect(ac.destination); s.start();
   }
   const ok = (k, ms = 60) => { const n = performance.now(); if (last[k] && n - last[k] < ms) return false; last[k] = n; return true; };
+  // quiet generative drone that changes with the zone (two detuned sines + slow tremolo)
+  let amb = null, ambZone = null;
+  o.ambient = (zone) => {
+    if (!ac) return;
+    if (!amb) {
+      const master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
+      const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.12; lg.gain.value = 0.012; lfo.connect(lg); lg.connect(master.gain); lfo.start();
+      const a = ac.createOscillator(), b = ac.createOscillator(), fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 420;
+      a.type = 'sawtooth'; b.type = 'triangle'; a.connect(fl); b.connect(fl); fl.connect(master); a.start(); b.start(); amb = { master, a, b };
+    }
+    if (zone !== ambZone) { ambZone = zone; const root = [110, 98, 82, 65][Math.max(0, Math.min(3, zone))] || 110, t = ac.currentTime; amb.a.frequency.setTargetAtTime(root, t, 1.5); amb.b.frequency.setTargetAtTime(root * (zone >= 3 ? 1.0595 : 1.5), t, 1.5); }
+    amb.master.gain.setTargetAtTime(o.muted ? 0 : 0.03, ac.currentTime, 0.5);
+  };
   o.pick = () => { if (ok('pick')) { tone(880, 0.08, 'triangle', 0.06); tone(1320, 0.1, 'triangle', 0.05, 0, 0.06); } };
   o.ev = (e) => {
     if (e.t === 'dmg' && ok('dmg' + e.k)) { if (e.k === 'p') { tone(140, 0.15, 'sawtooth', 0.07, -60); noise(0.08, 0.06, 600); } else { noise(0.06, e.crit ? 0.14 : 0.09, e.crit ? 2500 : 1500); tone(e.crit ? 300 : 200, 0.07, 'square', 0.04, -80); } }
@@ -432,6 +445,7 @@ const Snd = (() => {
     ctx.drawImage(light, -8, -8, VW + 16, VH + 16);
     // ambient motes: fireflies in the forest, dust on the wastes, embers in hell
     const az = zone[Math.min(H - 1, Math.max(0, Math.floor(cam.y))) * W + Math.min(W - 1, Math.max(0, Math.floor(cam.x)))];
+    Snd.ambient(az);
     if (az > 0 && amb.length < 26 && Math.random() < 0.5) amb.push({ x: cam.x + (Math.random() - .5) * 22, y: cam.y + (Math.random() - .5) * 22, z: Math.random() * 18 + 2, vx: (Math.random() - .5) * 0.5, vy: (Math.random() - .5) * 0.5, vz: az === 3 ? 6 + Math.random() * 8 : (Math.random() - .5) * 3, t: 0, life: 3 + Math.random() * 4, z0: az, ph: Math.random() * 6 });
     for (let i = amb.length - 1; i >= 0; i--) {
       const a = amb[i]; a.t += dt; if (a.t > a.life || Math.hypot(a.x - cam.x, a.y - cam.y) > 16) { amb.splice(i, 1); continue; }
