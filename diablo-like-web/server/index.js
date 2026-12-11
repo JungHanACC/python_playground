@@ -166,6 +166,7 @@ const MDEF = {
   fallen: { name: 'Fallen One', hp: 16, dmg: 3, spd: 3.6, xp: 7, cd: 0.9 },
   archer: { name: 'Bone Archer', hp: 18, dmg: 5, spd: 2.2, xp: 12, cd: 1.8, ranged: true },
   goblin: { name: '보물 고블린', hp: 90, dmg: 0, spd: 4.6, xp: 60, cd: 9 },
+  spider: { name: 'Venom Spider', hp: 30, dmg: 3.6, spd: 3.5, xp: 15, cd: 1.1 },
   imp: { name: 'Imp', hp: 14, dmg: 4.5, spd: 4.6, xp: 11, cd: 0.8 },
   ogre: { name: 'Ogre', hp: 120, dmg: 14, spd: 1.8, xp: 32, cd: 1.8 },
   wraith: { name: 'Wraith', hp: 50, dmg: 9, spd: 3.0, xp: 22, cd: 1.0 },
@@ -184,7 +185,7 @@ function spawnMonster(spot, forceType, variant, isPack) {
   let type = forceType;
   if (!type) {
     const r = rnd();
-    type = d >= 43 ? (r < 0.4 ? 'demon' : r < 0.7 ? 'ogre' : r < 0.9 ? 'wraith' : 'fallen') : d >= 38 ? (r < 0.3 ? 'demon' : r < 0.6 ? 'wraith' : r < 0.78 ? 'ogre' : r < 0.9 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.45 ? 'fallen' : r < 0.57 ? 'imp' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.35 ? 'demon' : r < 0.52 ? 'wraith' : r < 0.67 ? 'ogre' : r < 0.8 ? 'archer' : r < 0.9 ? 'fallen' : 'zombie');
+    type = d >= 43 ? (r < 0.4 ? 'demon' : r < 0.7 ? 'ogre' : r < 0.9 ? 'wraith' : 'fallen') : d >= 38 ? (r < 0.3 ? 'demon' : r < 0.6 ? 'wraith' : r < 0.78 ? 'ogre' : r < 0.9 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.42 ? 'fallen' : r < 0.52 ? 'imp' : r < 0.64 ? 'spider' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.35 ? 'demon' : r < 0.52 ? 'wraith' : r < 0.67 ? 'ogre' : r < 0.8 ? 'archer' : r < 0.9 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
   const lvl = type === 'boss' ? (variant === 3 ? 26 : variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0) + (d >= 43 ? 3 : 0);
@@ -707,6 +708,7 @@ function hurtPlayer(p, raw, m) {
   p.hp -= dmg; events.push({ t: 'dmg', x: p.x, y: p.y, v: dmg, k: 'p' });
   if (p.autoPot && p.hp > 0 && p.hp < p.maxhp * 0.35 && Date.now() - (p.lastAutoPot || 0) > 4000) { const pi = p.inv.findIndex((x) => x.type === 'potion' && x.kind === 'hp'); if (pi >= 0) { const pt = p.inv.splice(pi, 1)[0]; p.hp = Math.min(p.maxhp, p.hp + pt.amt); p.lastAutoPot = Date.now(); events.push({ t: 'heal', x: p.x, y: p.y, k: 'hp' }); log(p, '🧪 자동 물약 사용!', '#7fe08a'); p.dirty = true; } }
   if (m.affix === 'vamp') { m.hp = Math.min(m.maxhp, m.hp + dmg * 0.4); events.push({ t: 'heal', x: m.x, y: m.y, k: 'hp' }); }
+  if (m.type === 'spider' && !p.dead) { if (!(p.poison > 0)) log(p, '☠ 독에 중독되었습니다!', '#9be36b'); p.poison = 5; p.poisonDps = Math.max(1, Math.round(m.dmg * 0.35)); }
   if (m.affix === 'frost') { if (!(p.chill > 0)) log(p, '❄ 빙결! 이동 속도가 느려집니다.', '#8fd0ff'); p.chill = 3; }
   if (m.affix === 'drain' && p.mp > 0) { const lost = Math.min(p.mp, Math.round(dmg * 0.8) + 3); p.mp -= lost; events.push({ t: 'dmg', x: p.x, y: p.y - 0.4, v: lost, k: 'p' }); }
   if (p.mounted) { p.mounted = false; log(p, '피격으로 탈것에서 떨어졌습니다!', '#ff8855'); }
@@ -872,6 +874,7 @@ function stepPlayer(p) {
   if (p.recall > 0) { p.recall -= DT; if (p.recall <= 0) { p.recall = 0; if (p.wpTo && p.wp[p.wpTo] && inTown(p)) { const wz = p.wpTo; p.x = p.wp[wz].x; p.y = p.wp[wz].y; p.wpTo = null; } else if (p.recallBack && p.back && !solid(p.back.x, p.back.y)) { p.x = p.back.x; p.y = p.back.y; p.back = null; } else { if (!inTown(p)) p.back = { x: p.x, y: p.y }; p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; } p.wpTo = null; p.recallBack = false; p.path = null; p.order = null; events.push({ t: 'heal', x: p.x, y: p.y, k: 'mp' }); log(p, inTown(p) ? '마을로 귀환했습니다. (🏠를 다시 누르면 이전 장소로 돌아갑니다)' : '이전 장소로 돌아왔습니다.', '#aaddff'); } }
   for (const k in p.skillCd) p.skillCd[k] -= DT;
   if (p.chill > 0) p.chill = Math.max(0, p.chill - DT);
+  if (p.poison > 0) { p.poison = Math.max(0, p.poison - DT); if (!p.dead && !inTown(p)) { p.poisonAcc = (p.poisonAcc || 0) + (p.poisonDps || 1) * DT; if (p.poisonAcc >= 1) { const t = Math.floor(p.poisonAcc); p.poisonAcc -= t; p.hp = Math.max(1, p.hp - t); events.push({ t: 'dmg', x: p.x, y: p.y, v: t, k: 'p' }); } } else if (inTown(p)) p.poison = 0; }
   p.regen += DT;
   if (p.regen >= 1) { p.regen = 0; const f = inTown(p) ? 0.12 : 0.015; p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * f)); p.mp = Math.min(p.maxmp, p.mp + Math.ceil(p.maxmp * (inTown(p) ? 0.12 : 0.05))); }
   for (const d of drops.values()) if (d.item.type === 'gold' && Math.abs(d.x - p.x) < 1.3 && Math.abs(d.y - p.y) < 1.3) pickUp(p, d);

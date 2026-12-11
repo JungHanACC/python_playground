@@ -102,6 +102,7 @@ const Sprites = (() => {
   const tint = (cv, col) => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(cv, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); return c; };
   cache.wraith = cache.skeleton.map((cv) => { const t = tint(cv, 'rgba(90,150,255,0.6)'); const c = document.createElement('canvas'); c.width = t.width; c.height = t.height; const g = c.getContext('2d'); g.globalAlpha = 0.8; g.drawImage(t, 0, 0); return c; });
   cache.goblin = cache.fallen.map((cv) => tint(cv, 'rgba(255,205,40,0.65)'));
+  cache.spider = cache.fallen.map((cv) => tint(cv, 'rgba(90,200,60,0.6)'));
   cache.imp = cache.fallen.map((cv) => tint(cv, 'rgba(190,60,230,0.55)'));
   cache.ogre = cache.zombie.map((cv) => tint(cv, 'rgba(210,120,40,0.5)'));
   cache.boss2 = cache.boss.map((cv) => tint(cv, 'rgba(150,40,220,0.55)'));
