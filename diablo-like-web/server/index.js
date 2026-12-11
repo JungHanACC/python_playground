@@ -369,7 +369,7 @@ const MOUNT_COST = 500;
 function cleanWp(w) { const o = {}; if (w && typeof w === 'object') for (const z of [2, 3, 4]) { const q = w[z]; if (q && Number.isFinite(q.x) && Number.isFinite(q.y) && q.x > 1 && q.y > 1 && q.x < W - 1 && q.y < H - 1) o[z] = { x: +q.x, y: +q.y }; } return o; }
 function sendInv(p) { send(p, { t: 'inv', pet: p.pet, mount: p.mount, wp: Object.keys(p.wp).map(Number), sets: p.sets || [], stash: p.stash, ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, mf: p.mf | 0, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
 function gainXp(p, amt) {
-  if (p.rested > 0) { const b = Math.min(amt, p.rested); p.rested -= b; amt += b; }
+  if (p.rested > 0) { const b = Math.floor(Math.min(amt, p.rested)); p.rested -= b; amt += b; }
   if (p.buff && p.buff.k === 'wisdom') amt = Math.round(amt * 1.5);
   p.xp += amt;
   while (p.xp >= xpNext(p.level)) {
@@ -547,6 +547,7 @@ function castSkill(p, n, tx, ty) {
 
 // ---------- tick ----------
 function stepPlayer(p) {
+  if (p.dead <= 0 && tickN % 5 === 0) for (const d of [...drops.values()]) if (d.item.type === 'gold' && Math.abs(d.x - p.x) < 1.5 && Math.abs(d.y - p.y) < 1.5) pickUp(p, d);
   if (p.dead <= 0 && inTown(p)) { const cap = xpNext(p.level) * 1.5; if (p.rested < cap) p.rested = Math.min(cap, p.rested + cap / 600 * DT); }
   if (p.buff) { p.buff.t -= DT; if (p.buff.t <= 0) { p.buff = null; recalc(p); p.dirty = true; log(p, '제단의 효과가 사라졌습니다.', '#aaa'); } }
   if (p.dead <= 0 && !p.wpTo) { const dd = dist(p, TOWN), zz = dd >= 38 ? 4 : dd >= 30 ? 3 : dd >= 20 ? 2 : 0; if (zz && !p.wp[zz] && !solid(p.x, p.y)) { p.wp[zz] = { x: +p.x.toFixed(2), y: +p.y.toFixed(2) }; log(p, '🌀 웨이포인트 등록! 마을에서 바로 이동할 수 있습니다.', '#bfe6ff'); p.dirty = true; savePlayer(p); sendInv(p); } }
