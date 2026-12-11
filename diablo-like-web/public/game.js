@@ -63,7 +63,7 @@ const Snd = (() => {
   let me = { x: 40, y: 40, hp: 1, mp: 1, maxhp: 1, maxmp: 1, xp: 0, xpn: 1, lvl: 1, dead: 0, cd: [0, 0, 0] };
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
   let pstats = {}, ppts = 0, pskills = {}, pspts = 0;
-  let psets = [], achDefs = [], ach = { ids: [], kills: 0 };
+  let trade = null, psets = [], achDefs = [], ach = { ids: [], kills: 0 };
   let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, lastGold = 0, lastInvN = 0;
   let fx = [], parts = [], shake = 0, corpses = [], amb = [];
   const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
@@ -121,6 +121,7 @@ const Snd = (() => {
       }
       case 's': onState(m); break;
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
+      case 'trade': trade = m.end ? null : m; renderTrade(); break;
       case 'inv': psets = m.sets || []; stash = m.stash || []; ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'rank': showRank(m); break;
@@ -240,7 +241,7 @@ const Snd = (() => {
       const it = equip[s], el = itemEl(it, () => send({ t: 'unequip', slot: s })); if (!it) { el.textContent = SLOTN[s]; } eq.appendChild(el);
     }
     const iv = $('inv'); iv.textContent = '';
-    for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => stashMode ? send({ t: 'stash', idx: i }) : sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; else if (isUpgrade(it)) { const u = document.createElement('span'); u.textContent = '▲'; u.style.cssText = 'position:absolute;top:0;right:2px;color:#5f5;font-size:12px;font-weight:bold;text-shadow:1px 1px #000'; iv.lastChild.appendChild(u); } }
+    for (let i = 0; i < 24; i++) { const it = inv[i]; iv.appendChild(itemEl(it, () => trade ? send({ t: 'tradeadd', id: it.id }) : stashMode ? send({ t: 'stash', idx: i }) : sellMode ? send({ t: inTown(me) ? 'sell' : 'drop', idx: i }) : send({ t: 'equip', idx: i }), () => send({ t: inTown(me) ? 'sell' : 'drop', idx: i }))); if (!it) iv.lastChild.textContent = ''; else if (isUpgrade(it)) { const u = document.createElement('span'); u.textContent = '▲'; u.style.cssText = 'position:absolute;top:0;right:2px;color:#5f5;font-size:12px;font-weight:bold;text-shadow:1px 1px #000'; iv.lastChild.appendChild(u); } }
     const sr = $('statrows'); sr.textContent = ''; $('pts').textContent = ppts > 0 ? `남은 포인트 ${ppts}` : ''; $('btnInv').classList.toggle('badge', ppts > 0 || pspts > 0);
     for (const [k, nm, ds] of [['str', '힘', '공격력'], ['dex', '민첩', '방어·치명·공속'], ['vit', '체력', '최대 체력'], ['ene', '에너지', '최대 마나']]) {
       const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = nm; const v = document.createElement('span'); v.textContent = pstats[k] || 0; v.style.width = '28px'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
@@ -289,6 +290,20 @@ const Snd = (() => {
     const b = $('banner'); b.textContent = ['마을 · 모닥불 광장', '어둠의 숲', '메마른 황야', '잿빛 지옥 (위험!)'][z]; b.style.opacity = 1; clearTimeout(updateZone.t); updateZone.t = setTimeout(() => { b.style.opacity = 0; }, 2800);
   }
   $('btnChat').onclick = () => { const ci = $('chatin'); ci.style.display = ci.style.display === 'block' ? 'none' : 'block'; if (ci.style.display === 'block') ci.focus(); };
+  function renderTrade() {
+    const el = $('trade'); document.body.classList.toggle('trading', !!trade);
+    if (!trade) { el.style.display = 'none'; return; }
+    { const pn = $('panel'); if (pn.style.display !== 'block') { pn.style.display = 'block'; document.body.classList.add('panelopen'); renderPanel(); } }
+    el.style.display = 'block'; $('trWith').textContent = trade.with;
+    const fill = (id, items, mine) => { const g = $(id); g.textContent = ''; for (const it of items) g.appendChild(itemEl(it, () => mine && send({ t: 'tradedel', id: it.id }))); };
+    fill('trMine', trade.mine.items, true); fill('trTheirs', trade.theirs.items, false);
+    $('trMyOk').textContent = trade.mine.ok ? '✔ 확인함' : ''; $('trTheirOk').textContent = trade.theirs.ok ? '✔ 상대가 확인함' : '';
+    if (document.activeElement !== $('trGold')) $('trGold').value = trade.mine.gold; $('trTheirGold').textContent = trade.theirs.gold;
+    $('trOk').textContent = trade.mine.ok ? '확인 취소' : '✔ 확인';
+  }
+  $('trGold').onchange = () => send({ t: 'tradegold', gold: Math.max(0, parseInt($('trGold').value, 10) || 0) });
+  $('trOk').onclick = () => { if (trade) send({ t: 'tradeok', ok: !trade.mine.ok }); };
+  $('trCancel').onclick = () => send({ t: 'tradecancel' });
   $('btnStash').onclick = () => { stashMode = !stashMode; if (stashMode && sellMode) $('btnSell').click(); $('btnStash').style.background = stashMode ? '#1a4a2a' : ''; };
   $('btnSell').onclick = () => { sellMode = !sellMode; if (sellMode && stashMode) $('btnStash').click(); $('btnSell').style.background = sellMode ? '#6a2018' : ''; $('btnSell').textContent = sellMode ? '판매/버리기 모드 켜짐 (탭하면 판매)' : '판매/버리기 모드'; };
   $('pHp').onclick = () => send({ t: 'potion', kind: 'hp' }); $('pMp').onclick = () => send({ t: 'potion', kind: 'mp' });

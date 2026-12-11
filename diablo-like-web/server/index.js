@@ -319,6 +319,48 @@ function leaveParty(p, quiet) {
   for (const id of set) { const q = players.get(id); if (q) { if (set.size < 2) q.party = null; if (!quiet) log(q, `${p.name} 님이 파티를 떠났습니다.` + (set.size < 2 ? ' (파티 해산)' : ''), '#9fd0ff'); } }
   if (set.size < 2) set.clear();
 }
+// ---------- player-to-player trade (chat: /거래 이름, /거래수락) ----------
+const TRADE_RANGE = 8, TRADE_MAX_ITEMS = 12;
+function tradeOther(p) { return p.trade ? players.get(p.trade.with) : null; }
+function tradeSide(p) { return { items: p.trade.items.map((id) => p.inv.find((i) => i.id === id)).filter(Boolean), gold: p.trade.gold, ok: p.trade.ok }; }
+function pushTrade(p) { const q = tradeOther(p); if (!q || !q.trade) return endTrade(p, '거래가 취소되었습니다.'); for (const [a, b] of [[p, q], [q, p]]) send(a, { t: 'trade', with: b.name, mine: tradeSide(a), theirs: tradeSide(b) }); }
+function endTrade(p, msg) { const q = tradeOther(p); for (const x of [p, q]) if (x) { x.trade = null; send(x, { t: 'trade', end: 1 }); if (msg) log(x, msg, '#ffd24a'); } }
+function tradeReset(p) { p.trade.ok = false; const q = tradeOther(p); if (q && q.trade) q.trade.ok = false; }
+function tradeCmd(p, cmd, arg) {
+  if (cmd === '거래' && arg) {
+    const t = [...players.values()].find((q) => q.name === arg);
+    if (!t || t === p) { log(p, '그런 접속자가 없습니다.', '#ff8855'); return; }
+    if (p.trade || t.trade) { log(p, '이미 거래 중인 사람이 있습니다.', '#ff8855'); return; }
+    if (p.dead || t.dead || dist(p, t) > TRADE_RANGE) { log(p, `거래는 ${TRADE_RANGE}칸 안에서만 가능합니다.`, '#ff8855'); return; }
+    t.tradeReq = { from: p.id, until: Date.now() + 30000 }; log(p, `${t.name} 님에게 거래를 신청했습니다.`, '#ffd24a'); log(t, `${p.name} 님이 거래를 신청했습니다. 채팅에 /거래수락 을 입력하세요. (30초)`, '#ffd24a');
+  } else if (cmd === '거래수락') {
+    const r = p.tradeReq, from = r && r.until > Date.now() ? players.get(r.from) : null; p.tradeReq = null;
+    if (!from) { log(p, '유효한 거래 신청이 없습니다.', '#ff8855'); return; }
+    if (p.trade || from.trade || dist(p, from) > TRADE_RANGE) { log(p, '거래를 시작할 수 없습니다.', '#ff8855'); return; }
+    p.trade = { with: from.id, items: [], gold: 0, ok: false }; from.trade = { with: p.id, items: [], gold: 0, ok: false }; pushTrade(p);
+  } else log(p, '거래 명령: /거래 이름 (신청) · /거래수락', '#ffd24a');
+}
+function tradeMsg(p, msg) {
+  if (!p.trade) return; const q = tradeOther(p); if (!q || !q.trade) return endTrade(p, '거래가 취소되었습니다.');
+  const T = p.trade;
+  switch (msg.t) {
+    case 'tradecancel': return endTrade(p, `${p.name} 님이 거래를 취소했습니다.`);
+    case 'tradeadd': { const it = p.inv.find((i) => i.id === msg.id); if (!it || T.items.includes(it.id) || T.items.length >= TRADE_MAX_ITEMS) return; T.items.push(it.id); tradeReset(p); return pushTrade(p); }
+    case 'tradedel': { T.items = T.items.filter((id) => id !== msg.id); tradeReset(p); return pushTrade(p); }
+    case 'tradegold': { const g = Math.max(0, Math.min(p.gold, msg.gold | 0)); if (g === T.gold) return pushTrade(p); T.gold = g; tradeReset(p); return pushTrade(p); }
+    case 'tradeok': {
+      T.ok = !!msg.ok; if (!(T.ok && q.trade.ok)) return pushTrade(p);
+      const a = tradeSide(p), b = tradeSide(q);
+      if (dist(p, q) > TRADE_RANGE + 4) return endTrade(p, '거리가 멀어져 거래가 취소되었습니다.');
+      if (p.gold < T.gold || q.gold < q.trade.gold || a.items.length !== T.items.length || b.items.length !== q.trade.items.length) return endTrade(p, '거래 내용이 바뀌어 취소되었습니다.');
+      if (p.inv.length - a.items.length + b.items.length > INV_MAX || q.inv.length - b.items.length + a.items.length > INV_MAX) return endTrade(p, '인벤토리 공간이 부족해 거래가 취소되었습니다.');
+      const ga = T.gold, gb = q.trade.gold;
+      p.inv = p.inv.filter((i) => !a.items.includes(i)).concat(b.items); q.inv = q.inv.filter((i) => !b.items.includes(i)).concat(a.items);
+      p.gold += gb - ga; q.gold += ga - gb;
+      endTrade(p, '거래가 완료되었습니다.'); sendInv(p); sendInv(q); savePlayer(p); savePlayer(q); return;
+    }
+  }
+}
 function partyCmd(p, text) {
   const [cmd, ...rest] = text.slice(1).trim().split(/\s+/), arg = rest.join(' ');
   if (cmd === '파티' && arg) {
@@ -607,6 +649,7 @@ wss.on('connection', (ws) => {
         const it = p.inv.splice(i, 1)[0]; if (it.kind === 'hp') p.hp = Math.min(p.maxhp, p.hp + it.amt); else p.mp = Math.min(p.maxmp, p.mp + it.amt);
         events.push({ t: 'heal', x: p.x, y: p.y, k: it.kind }); p.dirty = true; break;
       }
+      case 'tradeadd': case 'tradedel': case 'tradegold': case 'tradeok': case 'tradecancel': tradeMsg(p, msg); break;
       case 'drop': { const it = p.inv[msg.idx | 0]; if (it) { p.inv.splice(msg.idx | 0, 1); addDrop(p.x, p.y, it); p.dirty = true; } break; }
       case 'sellall': {
         if (!inTown(p)) { log(p, '마을 안에서만 판매할 수 있습니다.', '#ff8855'); break; }
@@ -633,12 +676,12 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
+      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
     clearInterval(rl);
-    if (p && players.get(p.id) === p) { leaveParty(p); savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
+    if (p && players.get(p.id) === p) { if (p.trade) endTrade(p, `${p.name} 님의 접속이 끊겨 거래가 취소되었습니다.`); leaveParty(p); savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
   });
   ws.on('error', () => {});
 });
