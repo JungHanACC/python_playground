@@ -177,7 +177,7 @@ let reachable = [];
 (function collectSpots() {
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (!tiles[y * W + x] && Math.hypot(x + .5 - TOWN.x, y + .5 - TOWN.y) > TOWN_R + 3) reachable.push({ x: x + .5, y: y + .5 });
 })();
-function spawnMonster(spot, forceType, variant) {
+function spawnMonster(spot, forceType, variant, isPack) {
   const d = Math.hypot(spot.x - TOWN.x, spot.y - TOWN.y);
   let type = forceType;
   if (!type) {
@@ -187,7 +187,7 @@ function spawnMonster(spot, forceType, variant) {
   const def = MDEF[type];
   const lvl = type === 'boss' ? (variant === 3 ? 26 : variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0) + (d >= 43 ? 3 : 0);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
-  m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
+  m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = !isPack && type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) {
     m.affix = pick(['fast', 'vamp', 'boom', 'drain', 'thorn']); m.name = `챔피언(${m.affix === 'fast' ? '신속' : m.affix === 'vamp' ? '흡혈' : m.affix === 'drain' ? '마나흡수' : m.affix === 'thorn' ? '가시' : '폭발'}) ` + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3;
     if (m.affix === 'fast') m.spd *= 1.35;
@@ -195,7 +195,9 @@ function spawnMonster(spot, forceType, variant) {
   if (variant === 3) { m.variant = 3; m.name = 'Ogre King'; m.maxhp = Math.round(m.maxhp * 2.6); m.dmg *= 1.5; m.xp = Math.round(m.xp * 2.8); m.spd *= 0.9; }
   else if (variant === 2) { m.variant = 2; m.name = 'Frost Lich'; m.maxhp = Math.round(m.maxhp * 2); m.dmg *= 1.35; m.xp = Math.round(m.xp * 2); }
   else if (variant) { m.variant = 1; m.name = 'Blood Queen'; m.maxhp = Math.round(m.maxhp * 1.5); m.dmg *= 1.25; m.xp = Math.round(m.xp * 1.5); }
-  m.hp = m.maxhp; monsters.set(m.id, m); return m;
+  m.hp = m.maxhp; monsters.set(m.id, m);
+  if (m.elite && !isPack && !variant) { for (let i = 0; i < 3; i++) { const sp = { x: spot.x + rnd() * 3 - 1.5, y: spot.y + rnd() * 3 - 1.5 }; if (solid(sp.x, sp.y)) continue; const q = spawnMonster(sp, m.type, 0, true); q.pack = true; q.home = { x: spot.x, y: spot.y }; } }
+  return m;
 }
 (function populate() {
   for (let i = 0; i < 110; i++) spawnMonster(pick(reachable));
@@ -799,6 +801,7 @@ function killMonster(m, p) {
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
   if (m.rift) { riftKill(m, p, team); return; }
   if (m.minionOf || m.type === 'goblin') return;
+  if (m.pack) return; // elite pack members do not respawn on their own (the elite's replacement brings a new pack)
   setTimeout(() => { const s = boss || m.type === 'necro' ? m.home : pick(reachable); spawnMonster(s, boss ? 'boss' : m.type === 'necro' ? 'necro' : undefined, boss ? m.variant : 0); }, boss ? 120000 : m.type === 'necro' ? 60000 : 18000);
 }
 function addDrop(x, y, item) {
