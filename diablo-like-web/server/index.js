@@ -393,6 +393,12 @@ function craftCmd(p, rest) {
   }
   log(p, '합성할 장비가 부족합니다. (같은 부위·같은 등급의 일반 또는 마법 장비 3개 필요, 세트 장비 제외)', '#ff8855');
 }
+const EMOTES = { 춤: ['💃', '춤을 춥니다'], 인사: ['👋', '인사합니다'], 웃음: ['😄', '크게 웃습니다'], 박수: ['👏', '박수를 칩니다'], 울음: ['😭', '웁니다'], 도발: ['😈', '도발합니다'], 절: ['🙇', '정중히 절합니다'] };
+function emoteCmd(p, c0) {
+  const e = EMOTES[c0]; if (!e) return false; const now = Date.now(); if (p.lastEmote && now - p.lastEmote < 2000) return true; p.lastEmote = now;
+  for (const q of players.values()) if (dist(q, p) < 24) send(q, { t: 'chat', from: null, text: `${e[0]} ${p.name} 님이 ${e[1]}.`, id: undefined, bub: { id: p.id, text: e[0] } });
+  return true;
+}
 function guildCmd(p, c0, rest) {
   if (c0 === '길') { // guild chat
     const t = rest.replace(/[\u0000-\u001f]/g, '').slice(0, 100).trim(); if (!p.guild) return log(p, '길드가 없습니다. /길드 이름 으로 가입하세요.', '#ff8855');
@@ -807,7 +813,7 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
+      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
