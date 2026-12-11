@@ -490,6 +490,7 @@ function recalc(p) {
   for (const id in sc) { const S = SETS[id], n = sc[id]; p.sets.push({ n: S.n, c: n, t2: S.t2, t3: S.t3 }); for (const [need, b] of [[2, S.b2], [3, S.b3]]) if (n >= need) { dmg += b.dmg || 0; def += b.def || 0; hp += b.hp || 0; mp += b.mp || 0; p.crit += b.crit || 0; p.ls += b.ls || 0; } }
   const tb = talBonus(p); dmg *= 1 + tb.dmgp; hp = Math.round(hp * (1 + tb.hpp)); def = Math.round(def * (1 + tb.defp)); p.crit += tb.crit; p.ls += tb.ls; p.mf += tb.mf;
   { const cm = CLASSES[p.cls | 0] || CLASSES[0]; dmg *= cm.dm; hp = Math.round(hp * cm.hm); mp = Math.round(mp * cm.mm); }
+  { const f = fateOf(p); if (f) { dmg *= f.dm || 1; hp = Math.round(hp * (f.hm || 1)); mp = Math.round(mp * (f.mm || 1)); def = Math.round(def * (f.defm || 1)); p.ls += f.ls || 0; p.mf += f.mf || 0; p.crit += f.crit || 0; } }
   if (p.buff && p.buff.k === 'power') dmg *= 1.4;
   if (p.warcry > 0) dmg *= 1.3;
   p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp; if (p.hp > p.maxhp) p.hp = p.maxhp; if (p.mp > p.maxmp) p.mp = p.maxmp;
@@ -502,7 +503,7 @@ try { saves = Object.assign(Object.create(null), JSON.parse(fs.readFileSync(SAVE
 let saveTimer = null;
 function writeSaves() { saveTimer = null; const names = Object.keys(saves); if (names.length > MAX_SAVES) { names.sort((a, b) => saves[a].level - saves[b].level).slice(0, names.length - MAX_SAVES).forEach((n) => { if (![...players.values()].some((q) => q.name === n)) delete saves[n]; }); } try { fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true }); fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(saves)); fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE); } catch (e) { console.error('save failed', e.message); } }
 function savePlayer(p) {
-  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, skills: p.skills, quest: p.quest, ach: p.ach, stash: p.stash, wp: p.wp, mount: p.mount, daily: p.daily, rep: p.rep, rested: Math.round(p.rested), guild: p.guild, pet: p.pet, tal: p.tal, diff: p.diff, title: p.title, herbs: p.herbs, login: p.login, bank: p.bank | 0, stashX: p.stashX | 0, cls: p.cls | 0 }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
+  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, skills: p.skills, quest: p.quest, ach: p.ach, stash: p.stash, wp: p.wp, mount: p.mount, daily: p.daily, rep: p.rep, rested: Math.round(p.rested), guild: p.guild, pet: p.pet, tal: p.tal, diff: p.diff, title: p.title, herbs: p.herbs, login: p.login, bank: p.bank | 0, stashX: p.stashX | 0, cls: p.cls | 0, ff: p.fateFree | 0 }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
   const data = JSON.stringify({ name: p.name, ...saves[p.name] }); send(p, { t: 'save', data, sig: signSave(data) });
 }
 
@@ -550,7 +551,7 @@ function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
   if (c && !s) s = c; // browser-held signed save is used only when the server has none (e.g. free hosting restarted); the server save is authoritative so an old blob cannot be replayed
   if (s) { s = sanitizeSave(s); }
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4, 5]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), stash: cleanStash(s && s.stash), wp: cleanWp(s && s.wp), wpTo: null, daily: cleanDaily(s && s.daily), login: cleanLogin(s && s.login), bank: s ? Math.max(0, Math.min(1e9, s.bank | 0)) : 0, cls: s ? Math.max(0, Math.min(4, s.cls | 0)) : 0, stashX: s ? Math.max(0, Math.min(5, s.stashX | 0)) : 0, herbs: s && s.herbs > 0 ? Math.min(9999, s.herbs | 0) : 0, title: s && typeof s.title === 'string' ? s.title.slice(0, 12) : '', diff: s && s.diff === 1 ? 1 : 0, tal: (s && Array.isArray(s.tal) ? s.tal : []).slice(0, 3).map((v) => (v === 1 || v === 2 ? v : 0)).concat([0, 0, 0]).slice(0, 3), pet: s && s.pet ? 1 : 0, petOn: false, pe: null, petCd: 0, guild: s && typeof s.guild === 'string' ? s.guild.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8) : '', rested: s && s.rested > 0 ? Math.min(1e7, +s.rested) : 0, rep: s && s.rep > 0 ? Math.min(1e7, s.rep | 0) : 0, mount: s && s.mount ? (s.mount === 2 ? 2 : 1) : 0, mounted: false, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4, 5]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), stash: cleanStash(s && s.stash), wp: cleanWp(s && s.wp), wpTo: null, daily: cleanDaily(s && s.daily), login: cleanLogin(s && s.login), bank: s ? Math.max(0, Math.min(1e9, s.bank | 0)) : 0, cls: s ? Math.max(0, Math.min(4, s.cls | 0)) : 0, fateFree: s ? Math.max(0, Math.min(3, s.ff | 0)) : 0, stashX: s ? Math.max(0, Math.min(5, s.stashX | 0)) : 0, herbs: s && s.herbs > 0 ? Math.min(9999, s.herbs | 0) : 0, title: s && typeof s.title === 'string' ? s.title.slice(0, 12) : '', diff: s && s.diff === 1 ? 1 : 0, tal: (s && Array.isArray(s.tal) ? s.tal : []).slice(0, 3).map((v) => (v === 1 || v === 2 ? v : 0)).concat([0, 0, 0]).slice(0, 3), pet: s && s.pet ? 1 : 0, petOn: false, pe: null, petCd: 0, guild: s && typeof s.guild === 'string' ? s.guild.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8) : '', rested: s && s.rested > 0 ? Math.min(1e7, +s.rested) : 0, rep: s && s.rep > 0 ? Math.min(1e7, s.rep | 0) : 0, mount: s && s.mount ? (s.mount === 2 ? 2 : 1) : 0, mounted: false, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(msg); stats.bytes += str.length; p.ws.send(str); } }
@@ -561,6 +562,7 @@ function sendInv(p) { recalc(p); send(p, { t: 'inv', pet: p.pet, mount: p.mount,
 function gainXp(p, amt) {
   if (p.rested > 0) { const b = Math.floor(Math.min(amt, p.rested)); p.rested -= b; amt += b; }
   if (p.buff && p.buff.k === 'wisdom') amt = Math.round(amt * 1.5);
+  { const f = fateOf(p); if (f && f.xm) amt = Math.round(amt * f.xm); }
   if (p.guild) { for (const q of players.values()) if (q !== p && q.guild === p.guild && !q.dead && dist(q, p) < 24) { amt = Math.round(amt * 1.1); break; } } // guild perk: +10% xp while a guildmate is nearby
   p.xp += amt;
   while (p.xp >= xpNext(p.level)) {
@@ -786,6 +788,7 @@ function hurtPlayer(p, raw, m) {
   if (p.dead || inTown(p)) return;
   if (p.diff) raw *= 1.5;
   if (bloodMoon) raw *= 1.3;
+  { const f = fateOf(p); if (f && f.tk) raw *= f.tk; }
   const dmg = Math.max(1, Math.round(raw * (1 - p.def / (p.def + 30 + m.lvl * 8)) * (0.85 + rnd() * 0.3)));
   let dmg2 = dmg; if (p.shield > 0) { const ab = Math.min(p.shield, dmg2); p.shield -= ab; dmg2 -= ab; }
   p.hp -= dmg2; events.push({ t: 'dmg', x: p.x, y: p.y, v: dmg, k: 'p' });
@@ -797,7 +800,7 @@ function hurtPlayer(p, raw, m) {
   if (p.mounted) { p.mounted = false; log(p, '피격으로 탈것에서 떨어졌습니다!', '#ff8855'); }
   if (p.recall > 0) { p.recall = 0; p.wpTo = null; log(p, '피격으로 귀환이 취소되었습니다.', '#ff8855'); }
   if (p.hp <= 0) {
-    p.hp = 0; p.dead = 3; p.order = null; p.path = null;
+    p.hp = 0; p.dead = 3; p.order = null; p.path = null; if (p.fate) { p.fate = null; recalc(p); log(p, '🃏 쓰러져서 운명 카드의 효과가 사라졌습니다.', '#ff8855'); }
     const lost = Math.floor(p.gold * 0.1); p.gold -= lost; p.dirty = true;
     log(p, `${m.name}에게 쓰러졌습니다. (골드 -${lost})`, '#ff5555'); broadcastChat(null, `${p.name} 님이 ${m.name}에게 쓰러졌습니다.`);
   }
@@ -979,6 +982,40 @@ function castSkill(p, n, tx, ty) {
 }
 
 
+
+// ---------- 운명 카드: a roguelike-style risk/reward card you draft (3 random cards, pick 1) for a timed run ----------
+const FATE_SEC = 900;
+const FATES = [
+  { id: 'glass', n: '🗡 유리 대포', d: '공격력 +60%, 받는 피해 +50%', dm: 1.6, tk: 1.5 },
+  { id: 'wall', n: '🛡 철벽', d: '받는 피해 -40%, 공격력 -15%', dm: 0.85, tk: 0.6 },
+  { id: 'greed', n: '💰 탐욕', d: '골드 획득 ×2, 마법 발견 +60, 받는 피해 +25%', gm: 2, mf: 60, tk: 1.25 },
+  { id: 'vamp', n: '🩸 흡혈', d: '피 흡수 +12%, 최대 체력 -20%', ls: 12, hm: 0.8 },
+  { id: 'wind', n: '⚡ 질풍', d: '이동 속도 +30%, 최대 체력 -15%', sp: 1.3, hm: 0.85 },
+  { id: 'sage', n: '📚 학자', d: '경험치 ×1.5, 공격력 -15%', xm: 1.5, dm: 0.85 },
+  { id: 'fury', n: '🔥 광폭', d: '공격력 +35%, 치명타 +15%, 방어력 -30%', dm: 1.35, crit: 15, defm: 0.7 },
+  { id: 'luck', n: '🍀 행운', d: '마법 발견 +100, 공격력 -20%', mf: 100, dm: 0.8 },
+  { id: 'mage', n: '🔮 마력 폭주', d: '마나 +70%, 공격력 +15%, 최대 체력 -10%', mm: 1.7, dm: 1.15, hm: 0.9 },
+  { id: 'gamble', n: '🎲 도박사', d: '경험치 ×2, 골드 ×2, 받는 피해 +80%', xm: 2, gm: 2, tk: 1.8 },
+];
+const fateOf = (p) => (p.fate && FATES.find((f) => f.id === p.fate.id)) || null;
+function fateCmd(p) {
+  if (p.dead) return;
+  if (!inTown(p)) return log(p, '운명 카드는 마을 안에서만 뽑을 수 있습니다.', '#ff8855');
+  if (p.fateOpt) return send(p, { t: 'fate', opts: p.fateOpt.map((i) => ({ i, n: FATES[i].n, d: FATES[i].d })) });
+  const free = (p.fateFree | 0) > 0, cost = free ? 0 : 100 * p.level;
+  if (p.gold < cost) return log(p, `운명 카드를 뽑으려면 ${cost}G가 필요합니다.`, '#ff8855');
+  p.gold -= cost; if (free) p.fateFree--;
+  const ids = FATES.map((_, i) => i); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  p.fateOpt = ids.slice(0, 3); p.dirty = true; savePlayer(p);
+  log(p, cost ? `🃏 운명 카드를 뽑았습니다. (-${cost}G) 한 장을 고르세요.` : '🃏 무료 운명 카드를 뽑았습니다. 한 장을 고르세요.', '#ffd24a');
+  send(p, { t: 'fate', opts: p.fateOpt.map((i) => ({ i, n: FATES[i].n, d: FATES[i].d })) });
+}
+function fatePick(p, k) {
+  if (!p.fateOpt || !p.fateOpt.includes(k)) return; const f = FATES[k];
+  p.fate = { id: f.id, t: FATE_SEC }; p.fateOpt = null; recalc(p); p.dirty = true; sendInv(p);
+  log(p, `🃏 ${f.n} 발동! ${f.d} (${FATE_SEC / 60}분, 죽으면 사라짐)`, '#ffd24a');
+}
+
 // ---------- dungeon instances ----------
 const dgInst = new Array(DGN).fill(null), dgHaz = [], DG_MIN = 25;
 const dgIn = (p) => dgSlotOf(p);
@@ -1035,7 +1072,7 @@ function dgKill(m) {
   const D = DGS[inst.ti];
   for (let i = 0; i < 3; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(1, m.lvl), 'rare', true, 60));
   const g = 150 * m.lvl; addDrop(m.x, m.y + 1, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' });
-  for (const q of dgMembers(sl)) { q.ach.dungeons = (q.ach.dungeons | 0) + 1; checkAch(q); log(q, `🏆 ${D.n} 클리어! 보물이 떨어졌습니다. 3분 뒤 자동으로 마을로 돌아갑니다.`, '#ffd24a'); q.dirty = true; }
+  for (const q of dgMembers(sl)) { q.ach.dungeons = (q.ach.dungeons | 0) + 1; q.fateFree = Math.min(3, (q.fateFree | 0) + 1); checkAch(q); log(q, `🃏 무료 운명 카드 1장을 받았습니다. (🎒→🏘마을→운명 카드)`, '#ffd24a'); log(q, `🏆 ${D.n} 클리어! 보물이 떨어졌습니다. 3분 뒤 자동으로 마을로 돌아갑니다.`, '#ffd24a'); q.dirty = true; }
   broadcastChat(null, `🏰 ${D.n}이(가) 클리어되었습니다!`);
 }
 
@@ -1056,6 +1093,7 @@ function stepPlayer(p) {
   if (p.recall > 0) { p.recall -= DT; if (p.recall <= 0) { p.recall = 0; if (p.wpTo && p.wp[p.wpTo] && inTown(p)) { const wz = p.wpTo; p.x = p.wp[wz].x; p.y = p.wp[wz].y; p.wpTo = null; } else if (p.recallBack && p.back && !solid(p.back.x, p.back.y)) { p.x = p.back.x; p.y = p.back.y; p.back = null; } else { if (!inTown(p) && dgSlotOf(p) < 0) p.back = { x: p.x, y: p.y }; p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; } p.wpTo = null; p.recallBack = false; p.path = null; p.order = null; events.push({ t: 'heal', x: p.x, y: p.y, k: 'mp' }); log(p, inTown(p) ? '마을로 귀환했습니다. (🏠를 다시 누르면 이전 장소로 돌아갑니다)' : '이전 장소로 돌아왔습니다.', '#aaddff'); } }
   for (const k in p.skillCd) p.skillCd[k] -= DT;
   if (p.chill > 0) p.chill = Math.max(0, p.chill - DT);
+  if (p.fate) { p.fate.t -= DT; if (p.fate.t <= 0) { p.fate = null; recalc(p); p.dirty = true; log(p, '🃏 운명 카드의 효과가 끝났습니다. 새 카드를 뽑아 보세요.', '#ffd24a'); } }
   if (p.warcry > 0) { p.warcry -= DT; if (p.warcry <= 0) { p.warcry = 0; recalc(p); } }
   if (p.shieldT > 0) { p.shieldT -= DT; if (p.shieldT <= 0) { p.shield = 0; p.shieldT = 0; } }
   if (p.poison > 0) { p.poison = Math.max(0, p.poison - DT); if (!p.dead && !inTown(p)) { p.poisonAcc = (p.poisonAcc || 0) + (p.poisonDps || 1) * DT; if (p.poisonAcc >= 1) { const t = Math.floor(p.poisonAcc); p.poisonAcc -= t; p.hp = Math.max(1, p.hp - t); events.push({ t: 'dmg', x: p.x, y: p.y, v: t, k: 'p' }); } } else if (inTown(p)) p.poison = 0; }
@@ -1081,14 +1119,14 @@ function stepPlayer(p) {
     } else if (o.t === 'move' && (!p.path || !p.path.length)) p.order = null;
   }
   if (p.path && p.path.length) {
-    const w = p.path[0], dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy), step = (p.mounted ? (p.mount === 2 ? 8.4 : 6.6) : 4.4) * (p.buff && p.buff.k === 'haste' ? 1.4 : 1) * (p.chill > 0 ? 0.6 : 1) * DT;
+    const w = p.path[0], dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy), step = (p.mounted ? (p.mount === 2 ? 8.4 : 6.6) : 4.4) * (p.buff && p.buff.k === 'haste' ? 1.4 : 1) * (p.chill > 0 ? 0.6 : 1) * ((fateOf(p) || {}).sp || 1) * DT;
     if (d <= step) { p.x = w.x; p.y = w.y; p.path.shift(); }
     else { moveEnt(p, p.x + dx / d * step, p.y + dy / d * step); }
     p.moving = true; p.face = (dx - dy) >= 0 ? 1 : -1;
   }
 }
 function pickUp(p, d) {
-  if (d.item.type === 'gold') { p.gold += d.item.amt; log(p, `${d.item.amt} 골드를 주웠습니다.`, '#ffd24a'); }
+  if (d.item.type === 'gold') { const f = fateOf(p), a = Math.round(d.item.amt * (f && f.gm ? f.gm : 1)); p.gold += a; log(p, `${a} 골드를 주웠습니다.`, '#ffd24a'); }
   else { if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); return; } p.inv.push(d.item); log(p, `${d.item.name} 획득`, rarityColor(d.item.rarity)); if (d.item.rarity === 'unique' || d.item.set) broadcastChat(null, `🌟 ${p.name} 님이 ${d.item.set ? '세트' : '고유'} 장비 ${d.item.name.slice(0, 40)}을(를) 획득했습니다!`); if (d.item.rarity === 'rare' || d.item.rarity === 'unique') p.ach.rares++; }
   drops.delete(d.id); checkAch(p); sendInv(p); savePlayer(p);
 }
@@ -1200,7 +1238,7 @@ setInterval(() => {
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
       t: 's', tick: tickN, bm: bloodMoon ? 1 : 0,
-      me: { dg: (() => { const sl = dgSlotOf(p), i = sl >= 0 ? dgInst[sl] : null; return i ? [i.ti, Math.max(0, Math.round((i.ends - Date.now()) / 1000)), i.left, i.cleared ? 1 : 0] : undefined; })(), x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4, 5].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
+      me: { ft: p.fate ? [(fateOf(p) || {}).n, Math.ceil(p.fate.t)] : undefined, dg: (() => { const sl = dgSlotOf(p), i = sl >= 0 ? dgInst[sl] : null; return i ? [i.ti, Math.max(0, Math.round((i.ends - Date.now()) / 1000)), i.left, i.cleared ? 1 : 0] : undefined; })(), x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4, 5].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], sh: [], ch: [], pt: [], hb: [], mz: meteorDots(), bz: bossDots(), ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, mt: q.mounted ? q.mount : 0, g: q.guild || '', ti: q.title || '', dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
@@ -1293,6 +1331,8 @@ wss.on('connection', (ws) => {
       case 'stat': { const k = msg.k; if (!['str', 'dex', 'vit', 'ene'].includes(k) || statPoints(p) <= 0) break; p.stats[k]++; recalc(p); p.dirty = true; savePlayer(p); break; }
       case 'cls': { const c = msg.c | 0; if (!CLASSES[c] || c === (p.cls | 0) || c === 0) break; if (!inTown(p)) { log(p, '직업은 마을에서만 바꿀 수 있습니다.', '#ff8855'); break; } const cost = (p.cls | 0) ? 300 * p.level : 0; if (p.gold < cost) { log(p, `직업을 바꾸려면 ${cost}G가 필요합니다.`, '#ff8855'); break; } p.gold -= cost; p.cls = c; p.warcry = 0; p.shield = 0; p.dirty = true; recalc(p); savePlayer(p); sendInv(p); log(p, `🎓 ${CLASSES[c].n}(으)로 전직했습니다!${cost ? ' (-' + cost + 'G)' : ''}`, '#ffd24a'); broadcastChat(null, `🎓 ${p.name} 님이 ${CLASSES[c].n}(으)로 전직했습니다!`); break; }
       case 'dg': enterDungeon(p, msg.k | 0); break;
+      case 'fate': fateCmd(p); break;
+      case 'fatepick': fatePick(p, msg.i | 0); break;
       case 'skup': { const k = msg.n | 0; if (!SKILLS[k] || skillPoints(p) <= 0 || p.skills[k] >= 10) break; p.skills[k]++; p.dirty = true; savePlayer(p); break; }
       case 'mount': { if (p.dead > 0) break; if (!p.mount) { if (!inTown(p)) { log(p, '탈것은 마을에서 구매할 수 있습니다.', '#ff8855'); break; } if (p.gold < MOUNT_COST) { log(p, `골드가 부족합니다. (${MOUNT_COST}G)`, '#ff8855'); break; } p.gold -= MOUNT_COST; p.mount = 1; log(p, '🐎 탈것을 구매했습니다! 🐎 버튼으로 타고 내립니다. (이동속도 +50%, 피격 시 낙마)', '#ffd24a'); p.dirty = true; savePlayer(p); sendInv(p); break; } p.mounted = !p.mounted; log(p, p.mounted ? '🐎 탈것에 올랐습니다.' : '탈것에서 내렸습니다.', '#aaddff'); break; }
       case 'pet': { if (p.dead > 0) break; if (!p.pet) { if (!inTown(p)) { log(p, '동물 친구는 마을에서 구매할 수 있습니다.', '#ff8855'); break; } if (p.gold < PET_COST) { log(p, `골드가 부족합니다. (${PET_COST}G)`, '#ff8855'); break; } p.gold -= PET_COST; p.pet = 1; p.petOn = true; log(p, '🐺 동물 친구를 데려왔습니다! 🐺 버튼으로 부르고 돌려보냅니다.', '#ffd24a'); p.dirty = true; savePlayer(p); sendInv(p); break; } p.petOn = !p.petOn; log(p, p.petOn ? '🐺 동물 친구를 불렀습니다.' : '동물 친구를 돌려보냈습니다.', '#aaddff'); break; }
