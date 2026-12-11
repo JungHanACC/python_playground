@@ -105,6 +105,7 @@ const Sprites = (() => {
   cache.imp = cache.fallen.map((cv) => tint(cv, 'rgba(190,60,230,0.55)'));
   cache.ogre = cache.zombie.map((cv) => tint(cv, 'rgba(210,120,40,0.5)'));
   cache.boss2 = cache.boss.map((cv) => tint(cv, 'rgba(150,40,220,0.55)'));
+  cache.boss4 = cache.boss.map((cv) => tint(cv, 'rgba(230,110,30,0.6)'));
   cache.boss3 = cache.boss.map((cv) => tint(cv, 'rgba(90,200,255,0.6)'));
   function humanFrames(hue, w, a = '', h = '') { const k = hue + '|' + w + '|' + a + '|' + h; return cache.human[k] || (cache.human[k] = makeSet((f) => human(hue, w, a, h, f))); }
 
