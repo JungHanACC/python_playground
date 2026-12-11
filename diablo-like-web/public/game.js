@@ -68,7 +68,7 @@ const Snd = (() => {
   let fx = [], parts = [], shake = 0, corpses = [], amb = [];
   const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
-  let hasMount = false, wps = [], touchMode = false, sellMode = false, stashMode = false, stash = [];
+  let shrs = [], hasMount = false, wps = [], touchMode = false, sellMode = false, stashMode = false, stash = [];
   let mouse = { x: VW / 2, y: VH / 2 }, hover = null, holding = false, lastMoveSent = 0, selSkill = 1, atkTarget = 0;
   const SKCD = [0.45, 3, 1.6, 5], SKLV = [1, 3, 5, 7];
 
@@ -136,7 +136,7 @@ const Snd = (() => {
     seen.clear();
     for (const q of m.m) { seen.add(q.id); let o = monsters.get(q.id); if (!o) { o = { dx: q.x, dy: q.y, pdx: q.x, pdy: q.y, mv: 0 }; monsters.set(q.id, o); } Object.assign(o, q); }
     for (const id of monsters.keys()) if (!seen.has(id)) monsters.delete(id);
-    drops = m.d; projs = m.pr; projT = performance.now();
+    drops = m.d; shrs = m.sh || []; projs = m.pr; projT = performance.now();
     for (const e of m.ev) onEvent(e);
     if (monsters.size && [...monsters.values()].some((q) => q.aggro)) hint('fight', '몬스터를 탭하면 공격합니다. 아래 스킬 버튼도 써 보세요!');
     if (drops.length) hint('loot', '바닥의 아이템을 탭하면 주울 수 있습니다. (골드는 가까이 가면 자동)');
@@ -185,7 +185,7 @@ const Snd = (() => {
     $('xpFill').style.width = (100 * me.xp / me.xpn) + '%';
     const mine = players.get(myId);
     const QN = { skeleton: '해골', zombie: '좀비', fallen: '타락한 자', archer: '뼈 궁수', any: '몬스터', demon: '피의 악마', necro: '강령술사', boss: '뼈의 군주' };
-    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명` + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
+    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명` + (me.bf ? `\n✨ ${{ power: '힘의 제단', haste: '신속의 제단', wisdom: '지혜의 제단' }[me.bf[0]] || ''} ${me.bf[1]}초` : '') + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.querySelector('.cdm').style.height = Math.min(100, 100 * me.cd[i] / SKCD[i]) + '%'; el.classList.toggle('sel', selSkill === i + 1); });
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.style.opacity = me.lvl >= SKLV[i] ? 1 : 0.35; el.dataset.lock = me.lvl >= SKLV[i] ? '' : 'Lv' + SKLV[i]; });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
@@ -406,6 +406,7 @@ const Snd = (() => {
     // campfire base + drops (ground layer)
     const [fx0, fy0] = S(town.x, town.y);
     for (let i = corpses.length - 1; i >= 0; i--) { const c = corpses[i]; c.t += dt; if (c.t > 9) { corpses.splice(i, 1); continue; } const im = Sprites.mon[c.ty][0], [sx, sy] = S(c.x, c.y); ctx.globalAlpha = Math.min(0.55, (9 - c.t) / 4); ctx.drawImage(im, sx - im.width / 2, sy - im.height * 0.28, im.width, im.height * 0.28 + 2, sx - im.width / 2, sy - im.height * 0.28 + 4, im.width, im.height * 0.28 + 2); ctx.globalAlpha = 1; }
+    for (const h of shrs) { const [sx, sy] = S(h.x, h.y), c = ['#ff6a3a', '#5ad0ff', '#c58aff', '#6aff8a'][h.k], pu = 0.5 + 0.5 * Math.sin(tNow * 3); ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(sx, sy, 9, 4, 0, 0, 6.3); ctx.fill(); ctx.fillStyle = '#4a4a55'; ctx.fillRect(sx - 4, sy - 12, 8, 12); ctx.fillStyle = '#6a6a78'; ctx.fillRect(sx - 5, sy - 14, 10, 3); ctx.globalAlpha = 0.45 + 0.4 * pu; ctx.fillStyle = c; ctx.fillRect(sx - 3, sy - 24 - pu * 2, 6, 10); ctx.beginPath(); ctx.arc(sx, sy - 20, 9, 0, 6.3); ctx.globalAlpha = 0.18 * pu + 0.1; ctx.fill(); ctx.globalAlpha = 1; }
     for (const d of drops) { const [sx, sy] = S(d.x, d.y); const img = Sprites.dropIcon(dropKind(d), d.r), bob = Math.sin(tNow * 3 + d.id) * 1; ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(sx, sy, 5, 2, 0, 0, 6.3); ctx.fill(); ctx.drawImage(img, sx - 7, sy - 12 + bob); if (d.r !== 'normal') { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(tNow * 5); ctx.fillStyle = RCOL[d.r]; ctx.fillRect(sx - 1, sy - 17 + bob, 2, 2); ctx.globalAlpha = 1; } }
     for (const m of monsters.values()) objs.push({ d: m.dx + m.dy, mon: m });
     updateZone();

@@ -200,6 +200,22 @@ function spawnGoblin() {
   broadcastChat(null, `💰 보물 고블린이 출현했습니다! 위치 (${Math.round(g.x)}, ${Math.round(g.y)}) — 90초 안에 잡으세요!`);
 }
 setInterval(spawnGoblin, GOBLIN_EVERY);
+// shrines: touch to get a timed buff (Diablo 2 style)
+const SHRINES = [['power', '힘의 제단', '공격력 +40%'], ['haste', '신속의 제단', '이동 속도 +40%'], ['wisdom', '지혜의 제단', '경험치 +50%'], ['life', '생명의 제단', '체력·마나 전부 회복']];
+const SHRINE_BUFF_SEC = 45, SHRINE_CD_SEC = +process.env.SHRINE_CD_SEC || 90;
+const shrines = [];
+for (let i = 0; i < 8; i++) { const sp = pick(reachable); shrines.push({ id: 'sh' + i, x: sp.x, y: sp.y, k: i % 4, cd: 0 }); }
+function stepShrines() {
+  for (const sh of shrines) {
+    if (sh.cd > 0) { sh.cd -= DT; if (sh.cd <= 0) { const sp = pick(reachable); sh.x = sp.x; sh.y = sp.y; sh.k = ri(0, 3); sh.cd = 0; } continue; }
+    for (const p of players.values()) {
+      if (p.dead > 0 || inTown(p) || Math.hypot(p.x - sh.x, p.y - sh.y) > 1.3) continue;
+      const [key, nm, ds] = SHRINES[sh.k]; sh.cd = SHRINE_CD_SEC;
+      if (key === 'life') { p.hp = p.maxhp; p.mp = p.maxmp; } else { p.buff = { k: key, t: SHRINE_BUFF_SEC }; recalc(p); }
+      log(p, `✨ ${nm}: ${ds}${key === 'life' ? '' : ' (' + SHRINE_BUFF_SEC + '초)'}`, '#ffe08a'); events.push({ t: 'heal', x: p.x, y: p.y, k: 'hp' }); p.dirty = true; break;
+    }
+  }
+}
 
 // ---------- players ----------
 const skillPoints = (p) => (p.level - 1) - [1, 2, 3, 4].reduce((a, k) => a + p.skills[k] - 1, 0);
@@ -255,6 +271,7 @@ function recalc(p) {
   p.crit = 10 + Math.floor(st.dex * 0.15); p.ls = 0; p.mf = 0; for (const s of SLOTS) { const it = p.equip[s]; if (it) { p.crit += it.crit || 0; p.ls += it.ls || 0; p.mf += it.mf || 0; } }
   const sc = setCounts(p); p.sets = [];
   for (const id in sc) { const S = SETS[id], n = sc[id]; p.sets.push({ n: S.n, c: n, t2: S.t2, t3: S.t3 }); for (const [need, b] of [[2, S.b2], [3, S.b3]]) if (n >= need) { dmg += b.dmg || 0; def += b.def || 0; hp += b.hp || 0; mp += b.mp || 0; p.crit += b.crit || 0; p.ls += b.ls || 0; } }
+  if (p.buff && p.buff.k === 'power') dmg *= 1.4;
   p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp;
   p.hp = Math.min(p.hp, hp); p.mp = Math.min(p.mp, mp);
 }
@@ -299,6 +316,7 @@ const MOUNT_COST = 500;
 function cleanWp(w) { const o = {}; if (w && typeof w === 'object') for (const z of [2, 3, 4]) { const q = w[z]; if (q && Number.isFinite(q.x) && Number.isFinite(q.y) && q.x > 1 && q.y > 1 && q.x < W - 1 && q.y < H - 1) o[z] = { x: +q.x, y: +q.y }; } return o; }
 function sendInv(p) { send(p, { t: 'inv', mount: p.mount, wp: Object.keys(p.wp).map(Number), sets: p.sets || [], stash: p.stash, ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, mf: p.mf | 0, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
 function gainXp(p, amt) {
+  if (p.buff && p.buff.k === 'wisdom') amt = Math.round(amt * 1.5);
   p.xp += amt;
   while (p.xp >= xpNext(p.level)) {
     p.xp -= xpNext(p.level); p.level++; recalc(p); p.hp = p.maxhp; p.mp = p.maxmp;
@@ -449,6 +467,7 @@ function castSkill(p, n, tx, ty) {
 
 // ---------- tick ----------
 function stepPlayer(p) {
+  if (p.buff) { p.buff.t -= DT; if (p.buff.t <= 0) { p.buff = null; recalc(p); p.dirty = true; log(p, '제단의 효과가 사라졌습니다.', '#aaa'); } }
   if (p.dead <= 0 && !p.wpTo) { const dd = dist(p, TOWN), zz = dd >= 38 ? 4 : dd >= 30 ? 3 : dd >= 20 ? 2 : 0; if (zz && !p.wp[zz] && !solid(p.x, p.y)) { p.wp[zz] = { x: +p.x.toFixed(2), y: +p.y.toFixed(2) }; log(p, '🌀 웨이포인트 등록! 마을에서 바로 이동할 수 있습니다.', '#bfe6ff'); p.dirty = true; savePlayer(p); sendInv(p); } }
   if (!p.ach.ice && p.dead <= 0 && dist(p, TOWN) >= 38) { p.ach.ice = 1; log(p, '❄ 얼음 지대에 들어섰습니다. 이곳의 몬스터는 훨씬 강합니다!', '#bfe6ff'); checkAch(p); }
   if (p.dead > 0) {
@@ -481,7 +500,7 @@ function stepPlayer(p) {
     } else if (o.t === 'move' && (!p.path || !p.path.length)) p.order = null;
   }
   if (p.path && p.path.length) {
-    const w = p.path[0], dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy), step = (p.mounted ? 6.6 : 4.4) * DT;
+    const w = p.path[0], dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy), step = (p.mounted ? 6.6 : 4.4) * (p.buff && p.buff.k === 'haste' ? 1.4 : 1) * DT;
     if (d <= step) { p.x = w.x; p.y = w.y; p.path.shift(); }
     else { moveEnt(p, p.x + dx / d * step, p.y + dy / d * step); }
     p.moving = true; p.face = (dx - dy) >= 0 ? 1 : -1;
@@ -585,6 +604,7 @@ setInterval(() => {
   const t0 = process.hrtime.bigint();
   tickN++;
   for (const p of players.values()) stepPlayer(p);
+  stepShrines();
   for (const m of [...monsters.values()]) stepMonster(m);
   stepProjectiles();
   for (const [id, d] of drops) { d.ttl -= DT; if (d.ttl <= 0) drops.delete(id); }
@@ -597,12 +617,13 @@ setInterval(() => {
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
       t: 's', tick: tickN,
-      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
-      p: [], m: [], d: [], pr: [], ev: ev.filter(near),
+      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
+      p: [], m: [], d: [], pr: [], sh: [], ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, mt: q.mounted ? 1 : 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
     for (const m of monsters.values()) if (near(m)) st.m.push({ id: m.id, ty: m.type, n: m.name, l: m.lvl, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, mh: m.maxhp, f: m.face, a: m.atk > 0 ? 1 : 0, sl: m.slow > 0 ? 1 : 0, aggro: m.target ? 1 : 0, e: m.elite ? 1 : 0, v: m.variant ? 1 : 0 });
     for (const d of drops.values()) if (near(d)) st.d.push({ id: d.id, x: +d.x.toFixed(2), y: +d.y.toFixed(2), n: d.item.name, r: d.item.rarity, ty: d.item.type, sl: d.item.slot || d.item.kind || '' });
+    for (const sh of shrines) if (sh.cd <= 0 && near(sh)) st.sh.push({ x: +sh.x.toFixed(1), y: +sh.y.toFixed(1), k: sh.k });
     for (const pr of projectiles) if (near(pr)) st.pr.push({ x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), vx: pr.vx, vy: pr.vy, h: pr.hostile ? 1 : 0 });
     send(p, st);
     if (p.dirty) { p.dirty = false; sendInv(p); }
