@@ -185,7 +185,7 @@ const Snd = (() => {
     $('xpFill').style.width = (100 * me.xp / me.xpn) + '%';
     const mine = players.get(myId);
     const QN = { skeleton: '해골', zombie: '좀비', fallen: '타락한 자', archer: '뼈 궁수', any: '몬스터', demon: '피의 악마', necro: '강령술사', boss: '뼈의 군주' };
-    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명` + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
+    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명` + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.querySelector('.cdm').style.height = Math.min(100, 100 * me.cd[i] / SKCD[i]) + '%'; el.classList.toggle('sel', selSkill === i + 1); });
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.style.opacity = me.lvl >= SKLV[i] ? 1 : 0.35; el.dataset.lock = me.lvl >= SKLV[i] ? '' : 'Lv' + SKLV[i]; });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
