@@ -245,6 +245,11 @@ function stepPet(p) {
   if (tgt && bd < 1.8 && p.petCd <= 0) { p.petCd = 1.1; e.a = 0.3; hurtMonster(tgt, Math.max(1, Math.round(p.dmg * 0.45)), p, false); }
 }
 // rift: a timed pack of monsters near town; clear them all for a reward
+// blood moon: a timed world event with tougher monsters and double xp
+const BM_EVERY = (parseInt(process.env.BLOODMOON_EVERY_SEC, 10) || 1800) * 1000, BM_SEC = 180; let bloodMoon = 0;
+function startBloodMoon() { if (bloodMoon) return; bloodMoon = Date.now() + BM_SEC * 1000; broadcastChat(null, `🌑 블러드 문이 떴습니다! ${BM_SEC}초 동안 몬스터가 강해지는 대신 경험치를 2배로 받습니다.`); }
+setInterval(startBloodMoon, BM_EVERY);
+setInterval(() => { if (bloodMoon && Date.now() > bloodMoon) { bloodMoon = 0; broadcastChat(null, '🌕 블러드 문이 저물었습니다.'); } }, 1000);
 const rifts = new Map(); const RIFT_SEC = 150, RIFT_COOLDOWN = (+process.env.RIFT_CD_SEC || 300) * 1000;
 function riftCmd(p) {
   if (!inTown(p)) return log(p, '균열은 마을 안에서 열 수 있습니다.', '#ff8855');
@@ -507,6 +512,7 @@ function broadcastChat(from, text, id) { const msg = { t: 'chat', from, text, id
 function hurtPlayer(p, raw, m) {
   if (p.dead || inTown(p)) return;
   if (p.diff) raw *= 1.5;
+  if (bloodMoon) raw *= 1.3;
   const dmg = Math.max(1, Math.round(raw * (1 - p.def / (p.def + 30 + m.lvl * 8)) * (0.85 + rnd() * 0.3)));
   p.hp -= dmg; events.push({ t: 'dmg', x: p.x, y: p.y, v: dmg, k: 'p' });
   if (m.affix === 'vamp') { m.hp = Math.min(m.maxhp, m.hp + dmg * 0.4); events.push({ t: 'heal', x: m.x, y: m.y, k: 'hp' }); }
@@ -602,7 +608,7 @@ function killMonster(m, p) {
   m.hit = m.hit || new Set(); m.hit.add(p.id); // everyone who helped (within range) shares the kill
   const team = [...m.hit].map((id) => players.get(id)).filter((q) => q && dist(q, m) < 22);
   for (const q of [...team]) for (const r of partyOf(q)) if (!team.includes(r) && !r.dead && !inTown(r) && dist(r, m) < 40) team.push(r); // party members share the kill if nearby
-  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1) * (q.diff ? 1.5 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant === 1) q.ach.queens++; if (m.variant === 2) q.ach.liches++; } checkAch(q); } }
+  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1) * (q.diff ? 1.5 : 1) * (bloodMoon ? 2 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant === 1) q.ach.queens++; if (m.variant === 2) q.ach.liches++; } checkAch(q); } }
   if (m.affix === 'boom') { events.push({ t: 'boom', x: m.x, y: m.y }); for (const q of players.values()) if (!q.dead && dist(q, m) < 3) hurtPlayer(q, m.dmg * 2, m); }
   const boss = m.type === 'boss';
   if (m.bounty) { const bg = 120 * m.lvl; for (const q of team) { q.gold += bg; log(q, `📜 현상금 +${bg}G!`, '#ffd24a'); gainRep(q, 15); q.dirty = true; } broadcastChat(null, `📜 ${p.name} 님이 ${m.name}을(를) 처치하고 현상금을 받았습니다!`); }
@@ -801,7 +807,7 @@ setInterval(() => {
     if (p.ws.readyState !== 1) continue;
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
-      t: 's', tick: tickN,
+      t: 's', tick: tickN, bm: bloodMoon ? 1 : 0,
       me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], sh: [], ch: [], pt: [], hb: [], ev: ev.filter(near),
     };
