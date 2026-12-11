@@ -176,10 +176,10 @@ function spawnMonster(spot, forceType, variant) {
   let type = forceType;
   if (!type) {
     const r = rnd();
-    type = d >= 38 ? (r < 0.3 ? 'demon' : r < 0.6 ? 'wraith' : r < 0.78 ? 'ogre' : r < 0.9 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.35 ? 'demon' : r < 0.52 ? 'wraith' : r < 0.67 ? 'ogre' : r < 0.8 ? 'archer' : r < 0.9 ? 'fallen' : 'zombie');
+    type = d >= 43 ? (r < 0.4 ? 'demon' : r < 0.7 ? 'ogre' : r < 0.9 ? 'wraith' : 'fallen') : d >= 38 ? (r < 0.3 ? 'demon' : r < 0.6 ? 'wraith' : r < 0.78 ? 'ogre' : r < 0.9 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.35 ? 'demon' : r < 0.52 ? 'wraith' : r < 0.67 ? 'ogre' : r < 0.8 ? 'archer' : r < 0.9 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
-  const lvl = type === 'boss' ? (variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0);
+  const lvl = type === 'boss' ? (variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0) + (d >= 43 ? 3 : 0);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
   m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) {
@@ -234,7 +234,7 @@ function stepChests() {
     if (c.cd > 0) { c.cd -= DT; if (c.cd <= 0) { const sp = pick(reachable); c.x = sp.x; c.y = sp.y; c.cd = 0; } continue; }
     for (const p of players.values()) {
       if (p.dead > 0 || inTown(p) || Math.hypot(p.x - c.x, p.y - c.y) > 1.3) continue;
-      c.cd = 120; const lv = Math.max(1, Math.min(12, 1 + Math.floor((dist(c, TOWN) - TOWN_R - 3) / 5)) + (dist(c, TOWN) >= 38 ? 3 : 0));
+      c.cd = 120; const lv = Math.max(1, Math.min(12, 1 + Math.floor((dist(c, TOWN) - TOWN_R - 3) / 5)) + (dist(c, TOWN) >= 38 ? 3 : 0) + (dist(c, TOWN) >= 43 ? 3 : 0));
       const n = ri(1, 2); for (let i = 0; i < n; i++) addDrop(c.x + rnd() - .5, c.y + rnd() - .5, genItem(lv, rnd() < 0.15 ? 'rare' : false, true, p.mf | 0));
       const g = ri(8, 16) * lv; addDrop(c.x, c.y + .5, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' });
       log(p, '📦 보물 상자를 열었습니다!', '#ffd24a'); p.ach.chests++; checkAch(p); events.push({ t: 'heal', x: c.x, y: c.y, k: 'mp' }); break;
@@ -342,6 +342,7 @@ const ACH = [
   { id: 'shrine10', n: '제단의 축복', d: '제단 10번 사용', g: 400, ok: (p) => p.ach.shrines >= 10 },
   { id: 'herb50', n: '약초꾼', d: '약초 50개 채집', g: 400, ok: (p) => p.ach.herbsAll >= 50 },
   { id: 'queen', n: '피의 여왕 처치', d: '블러드 퀸 처치', g: 1000, ok: (p) => p.ach.queens >= 1 },
+  { id: 'hell', n: '지옥의 문턱', d: '지옥 지대(마을에서 43칸 이상) 도달', g: 800, ok: (p) => p.ach.hell >= 1 },
   { id: 'frost', n: '얼어붙은 땅', d: '얼음 지대(마을에서 38칸 이상) 도달', g: 400, ok: (p) => p.ach.ice >= 1 },
   { id: 'rare', n: '반짝이는 보물', d: '희귀/유니크 장비 획득', g: 200, ok: (p) => p.ach.rares >= 1 },
   { id: 'l10', n: '숙련자', d: '레벨 10 달성', g: 200, ok: (p) => p.level >= 10 },
@@ -425,8 +426,8 @@ function cleanStash(a) {
   return a.filter((it) => it && typeof it === 'object' && typeof it.name === 'string' && (it.type === 'gear' || it.type === 'potion')).slice(0, STASH_MAX).map((it) => { it.id = uid(); return it; });
 }
 function cleanAch(a) {
-  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, rifts: 0, chests: 0, shrines: 0, herbsAll: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
-  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'rifts', 'chests', 'shrines', 'herbsAll', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
+  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, hell: 0, rifts: 0, chests: 0, shrines: 0, herbsAll: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
+  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'hell', 'rifts', 'chests', 'shrines', 'herbsAll', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
   if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
   return o;
 }
@@ -440,7 +441,7 @@ function createPlayer(ws, name, blob) {
 function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(msg); stats.bytes += str.length; p.ws.send(str); } }
 function log(p, text, color) { send(p, { t: 'log', text, color }); }
 const MOUNT_COST = 500;
-function cleanWp(w) { const o = {}; if (w && typeof w === 'object') for (const z of [2, 3, 4]) { const q = w[z]; if (q && Number.isFinite(q.x) && Number.isFinite(q.y) && q.x > 1 && q.y > 1 && q.x < W - 1 && q.y < H - 1) o[z] = { x: +q.x, y: +q.y }; } return o; }
+function cleanWp(w) { const o = {}; if (w && typeof w === 'object') for (const z of [2, 3, 4, 5]) { const q = w[z]; if (q && Number.isFinite(q.x) && Number.isFinite(q.y) && q.x > 1 && q.y > 1 && q.x < W - 1 && q.y < H - 1) o[z] = { x: +q.x, y: +q.y }; } return o; }
 function sendInv(p) { recalc(p); send(p, { t: 'inv', pet: p.pet, mount: p.mount, wp: Object.keys(p.wp).map(Number), sets: p.sets || [], stash: p.stash, ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, mf: p.mf | 0, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
 function gainXp(p, amt) {
   if (p.rested > 0) { const b = Math.floor(Math.min(amt, p.rested)); p.rested -= b; amt += b; }
@@ -694,7 +695,8 @@ function stepPlayer(p) {
   if (p.dead <= 0 && tickN % 5 === 0) for (const d of [...drops.values()]) if (d.item.type === 'gold' && Math.abs(d.x - p.x) < 1.5 && Math.abs(d.y - p.y) < 1.5) pickUp(p, d);
   if (p.dead <= 0 && inTown(p)) { const cap = xpNext(p.level) * 1.5; if (p.rested < cap) p.rested = Math.min(cap, p.rested + cap / 600 * DT); }
   if (p.buff) { p.buff.t -= DT; if (p.buff.t <= 0) { p.buff = null; recalc(p); p.dirty = true; log(p, '제단의 효과가 사라졌습니다.', '#aaa'); } }
-  if (p.dead <= 0 && !p.wpTo) { const dd = dist(p, TOWN), zz = dd >= 38 ? 4 : dd >= 30 ? 3 : dd >= 20 ? 2 : 0; if (zz && !p.wp[zz] && !solid(p.x, p.y)) { p.wp[zz] = { x: +p.x.toFixed(2), y: +p.y.toFixed(2) }; log(p, '🌀 웨이포인트 등록! 마을에서 바로 이동할 수 있습니다.', '#bfe6ff'); p.dirty = true; savePlayer(p); sendInv(p); } }
+  if (p.dead <= 0 && !p.wpTo) { const dd = dist(p, TOWN), zz = dd >= 43 ? 5 : dd >= 38 ? 4 : dd >= 30 ? 3 : dd >= 20 ? 2 : 0; if (zz && !p.wp[zz] && !solid(p.x, p.y)) { p.wp[zz] = { x: +p.x.toFixed(2), y: +p.y.toFixed(2) }; log(p, '🌀 웨이포인트 등록! 마을에서 바로 이동할 수 있습니다.', '#bfe6ff'); p.dirty = true; savePlayer(p); sendInv(p); } }
+  if (!p.ach.hell && p.dead <= 0 && dist(p, TOWN) >= 43) { p.ach.hell = 1; log(p, '🌋 지옥의 문턱에 들어섰습니다. 이곳의 몬스터는 극도로 위험합니다!', '#ff9a6a'); checkAch(p); }
   if (!p.ach.ice && p.dead <= 0 && dist(p, TOWN) >= 38) { p.ach.ice = 1; log(p, '❄ 얼음 지대에 들어섰습니다. 이곳의 몬스터는 훨씬 강합니다!', '#bfe6ff'); checkAch(p); }
   if (p.dead > 0) {
     p.dead -= DT;
