@@ -844,7 +844,7 @@ function killMonster(m, p) {
   if (m.rift) { riftKill(m, p, team); return; }
   if (m.minionOf || m.type === 'goblin') return;
   if (m.pack) return; // elite pack members do not respawn on their own (the elite's replacement brings a new pack)
-  setTimeout(() => { const s = boss || m.type === 'necro' ? m.home : pick(reachable); spawnMonster(s, boss ? 'boss' : m.type === 'necro' ? 'necro' : undefined, boss ? m.variant : 0); }, boss ? 120000 : m.type === 'necro' ? 60000 : 18000);
+  setTimeout(() => { const s = boss || m.type === 'necro' ? m.home : pick(reachable); const nm = spawnMonster(s, boss ? 'boss' : m.type === 'necro' ? 'necro' : undefined, boss ? m.variant : 0); if (boss && nm) broadcastChat(null, `💀 ${nm.name}이(가) 다시 나타났습니다! (Lv${nm.lvl}, 미니맵에서 위치 확인)`); }, boss ? 120000 : m.type === 'necro' ? 60000 : 18000);
 }
 function addDrop(x, y, item) {
   if (solid(x, y)) { x = Math.floor(x) + .5; y = Math.floor(y) + .5; }
