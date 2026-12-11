@@ -876,7 +876,7 @@ function stepPlayer(p) {
 }
 function pickUp(p, d) {
   if (d.item.type === 'gold') { p.gold += d.item.amt; log(p, `${d.item.amt} 골드를 주웠습니다.`, '#ffd24a'); }
-  else { if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); return; } p.inv.push(d.item); log(p, `${d.item.name} 획득`, rarityColor(d.item.rarity)); if (d.item.rarity === 'rare' || d.item.rarity === 'unique') p.ach.rares++; }
+  else { if (p.inv.length >= INV_MAX) { log(p, '인벤토리가 가득 찼습니다.', '#ff8855'); return; } p.inv.push(d.item); log(p, `${d.item.name} 획득`, rarityColor(d.item.rarity)); if (d.item.rarity === 'unique' || d.item.set) broadcastChat(null, `🌟 ${p.name} 님이 ${d.item.set ? '세트' : '고유'} 장비 ${d.item.name.slice(0, 40)}을(를) 획득했습니다!`); if (d.item.rarity === 'rare' || d.item.rarity === 'unique') p.ach.rares++; }
   drops.delete(d.id); checkAch(p); sendInv(p); savePlayer(p);
 }
 const rarityColor = (r) => r === 'unique' ? '#ff9a2a' : r === 'rare' ? '#ffe066' : r === 'magic' ? '#6f8fff' : '#dddddd';
