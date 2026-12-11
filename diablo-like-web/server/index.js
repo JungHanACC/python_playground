@@ -183,7 +183,7 @@ function spawnMonster(spot, forceType, variant) {
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
   m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) {
-    m.affix = pick(['fast', 'vamp', 'boom', 'drain']); m.name = `챔피언(${m.affix === 'fast' ? '신속' : m.affix === 'vamp' ? '흡혈' : m.affix === 'drain' ? '마나흡수' : '폭발'}) ` + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3;
+    m.affix = pick(['fast', 'vamp', 'boom', 'drain', 'thorn']); m.name = `챔피언(${m.affix === 'fast' ? '신속' : m.affix === 'vamp' ? '흡혈' : m.affix === 'drain' ? '마나흡수' : m.affix === 'thorn' ? '가시' : '폭발'}) ` + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3;
     if (m.affix === 'fast') m.spd *= 1.35;
   }
   if (variant === 2) { m.variant = 2; m.name = 'Frost Lich'; m.maxhp = Math.round(m.maxhp * 2); m.dmg *= 1.35; m.xp = Math.round(m.xp * 2); }
@@ -644,6 +644,7 @@ function hurtMonster(m, dmg, p, crit) {
   if (p.diff) dmg = Math.max(1, Math.round(dmg / 1.6));
   m.hp -= dmg; events.push({ t: 'dmg', x: m.x, y: m.y, v: dmg, k: 'm', crit: !!crit });
   if (p.ls && !p.dead) p.hp = Math.min(p.maxhp, p.hp + Math.max(0, Math.round(dmg * p.ls / 100)));
+  if (m.affix === 'thorn' && !p.dead && !inTown(p)) { const r = Math.max(1, Math.round(dmg * 0.12)); p.hp = Math.max(1, p.hp - r); events.push({ t: 'dmg', x: p.x, y: p.y - 0.4, v: r, k: 'p' }); }
   if (!m.target) m.target = p.id;
   if (m.hp <= 0) killMonster(m, p);
 }
