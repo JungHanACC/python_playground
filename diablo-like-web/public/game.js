@@ -84,6 +84,10 @@ const Snd = (() => {
     reconnecting = true; retries++; $('conn').style.display = 'block'; $('conn').textContent = `연결이 끊겼습니다. 재접속 중... (${retries})`;
     clearTimeout(retryTimer); retryTimer = setTimeout(openSocket, Math.min(4000, 800 + retries * 400));
   }
+  // keep the phone screen awake while playing (re-acquired when the tab comes back)
+  let wakeLock = null;
+  async function keepAwake() { try { if (navigator.wakeLock && !document.hidden && joined && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { wakeLock = null; } }
+  addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
   addEventListener('visibilitychange', () => { if (!document.hidden && joined && (!ws || ws.readyState > 1)) { retries = 0; openSocket(); } });
   $('go').onclick = connect;
   $('nameIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
@@ -94,7 +98,7 @@ const Snd = (() => {
       case 'err': if (reconnecting && m.dup) { try { ws.close(); } catch (e) {} break; } $('err').textContent = m.text; try { ws.close(); } catch (e) {} break;
       case 'init': {
         achDefs = m.achDefs || [];
-        joined = true; reconnecting = false; retries = 0; $('conn').style.display = 'none'; token = m.token || token; players.clear(); monsters.clear(); camInit = false; myId = m.id; W = m.w; H = m.h; town = m.town; tiles = Uint8Array.from(m.map, Number);
+        joined = true; keepAwake(); reconnecting = false; retries = 0; $('conn').style.display = 'none'; token = m.token || token; players.clear(); monsters.clear(); camInit = false; myId = m.id; W = m.w; H = m.h; town = m.town; tiles = Uint8Array.from(m.map, Number);
         zone = new Uint8Array(W * H); variant = new Uint8Array(W * H);
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
           const d = Math.hypot(x + .5 - town.x, y + .5 - town.y);
