@@ -488,8 +488,26 @@ function titleCmd(p, rest) {
   const a = earned[(parseInt(r, 10) | 0) - 1]; if (!a) return log(p, '해당 번호의 칭호가 없습니다. /칭호 로 목록을 확인하세요.', '#ff8855');
   p.title = a.n.slice(0, 12); p.dirty = true; savePlayer(p); log(p, `🏷 칭호 '${p.title}' 장착!`, '#ffd24a');
 }
+const bets = new Map(); // targetId -> {from, amt, t}
+function rollCmd(p, c0, rest) {
+  const now = Date.now();
+  if (c0 === '주사위') { if (p.lastRoll && now - p.lastRoll < 2000) return; p.lastRoll = now; const n = 1 + Math.floor(Math.random() * 100); for (const q of players.values()) if (dist(q, p) < 24) send(q, { t: 'chat', from: null, text: `🎲 ${p.name} 님이 주사위를 굴려 ${n}이(가) 나왔습니다. (1-100)`, id: undefined, bub: { id: p.id, text: '🎲' + n } }); return; }
+  if (c0 === '내기수락') {
+    const b = bets.get(p.id); if (!b || now - b.t > 30000) return log(p, '받은 내기 신청이 없습니다.', '#ff8855'); bets.delete(p.id);
+    const o = players.get(b.from); if (!o || dist(o, p) > 12) return log(p, '상대가 접속 중이 아니거나 너무 멉니다.', '#ff8855');
+    if (p.gold < b.amt || o.gold < b.amt) return log(p, '둘 중 한 명의 골드가 부족합니다.', '#ff8855');
+    let a = 1 + Math.floor(Math.random() * 100), c = 1 + Math.floor(Math.random() * 100); while (a === c) c = 1 + Math.floor(Math.random() * 100);
+    const w = a > c ? o : p, l = a > c ? p : o; w.gold += b.amt; l.gold -= b.amt; p.dirty = o.dirty = true; savePlayer(p); savePlayer(o);
+    for (const q of [p, o]) log(q, `🎲 내기: ${o.name} ${a} vs ${p.name} ${c} → ${w.name} 승리! (${b.amt}G)`, '#ffd24a'); return;
+  }
+  const m = rest.trim().match(/^(\S+)\s+(\d+)$/); if (!m) return log(p, '사용법: /내기 이름 금액 (최대 5000G)', '#aaddff');
+  const amt = parseInt(m[2], 10), t = [...players.values()].find((q) => q.name === m[1]);
+  if (!t || t === p) return log(p, '접속 중인 다른 플레이어를 지정하세요.', '#ff8855'); if (dist(t, p) > 12) return log(p, '상대가 너무 멉니다.', '#ff8855');
+  if (amt < 1 || amt > 5000 || p.gold < amt) return log(p, '금액은 1~5000G, 보유 골드 이내여야 합니다.', '#ff8855');
+  bets.set(t.id, { from: p.id, amt, t: now }); log(p, `🎲 ${t.name} 님에게 ${amt}G 내기를 신청했습니다.`, '#aaddff'); log(t, `🎲 ${p.name} 님이 ${amt}G 주사위 내기를 신청했습니다. /내기수락 (30초)`, '#ffd24a');
+}
 function helpCmd(p) {
-  for (const l of ['📖 채팅(💬) 명령어', '/파티 이름 · /수락 · /탈퇴 — 파티', '/거래 이름 · /거래수락 — 플레이어 거래', '/길드 이름 · /길 메시지 · /길드탈퇴 — 길드', '/특성 — Lv10·20·30 특성 선택', '/합성 무기|투구|갑옷|신발|반지 — 장비 3개 합성(마을)', '/난이도 악몽|보통 — 난이도(보스 처치 후)', '/칭호 — 업적 칭호', '/송금 이름 금액 — 골드 보내기', '/정보 [이름] — 플레이어 정보 보기', '/탈것강화 — 3000G로 금빛 군마(마을)', '/강화 부위 — 착용 장비 +1(최대 +5, 마을)', '/균열 — 마을 근처 균열(10마리 처치 보상)', '/조제 N — 약초로 상급 포션', '/춤 /인사 /웃음 /박수 /울음 /도발 /절 — 이모트', '🐎 탈것 · 🐺 동물 친구 · 🌀 웨이포인트(🎒창)는 버튼으로 사용']) log(p, l, '#ffe08a');
+  for (const l of ['📖 채팅(💬) 명령어', '/파티 이름 · /수락 · /탈퇴 — 파티', '/거래 이름 · /거래수락 — 플레이어 거래', '/길드 이름 · /길 메시지 · /길드탈퇴 — 길드', '/특성 — Lv10·20·30 특성 선택', '/합성 무기|투구|갑옷|신발|반지 — 장비 3개 합성(마을)', '/난이도 악몽|보통 — 난이도(보스 처치 후)', '/칭호 — 업적 칭호', '/송금 이름 금액 — 골드 보내기', '/주사위 · /내기 이름 금액 · /내기수락 — 주사위 내기', '/정보 [이름] — 플레이어 정보 보기', '/탈것강화 — 3000G로 금빛 군마(마을)', '/강화 부위 — 착용 장비 +1(최대 +5, 마을)', '/균열 — 마을 근처 균열(10마리 처치 보상)', '/조제 N — 약초로 상급 포션', '/춤 /인사 /웃음 /박수 /울음 /도발 /절 — 이모트', '🐎 탈것 · 🐺 동물 친구 · 🌀 웨이포인트(🎒창)는 버튼으로 사용']) log(p, l, '#ffe08a');
 }
 function giftCmd(p, rest) {
   const m = rest.trim().match(/^(\S+)\s+(\d+)$/); if (!m) return log(p, '사용법: /송금 이름 금액', '#aaddff');
@@ -955,7 +973,7 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '도움말' || c0 === '도움') helpCmd(p); else if (c0 === '강화') enhanceCmd(p, r0.join(' ')); else if (c0 === '탈것강화') mountUpCmd(p); else if (c0 === '정보') inspectCmd(p, r0.join(' ')); else if (c0 === '송금') giftCmd(p, r0.join(' ')); else if (c0 === '균열') riftCmd(p); else if (c0 === '조제') brewCmd(p, r0.join(' ')); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
+      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '도움말' || c0 === '도움') helpCmd(p); else if (c0 === '주사위' || c0 === '내기' || c0 === '내기수락') rollCmd(p, c0, r0.join(' ')); else if (c0 === '강화') enhanceCmd(p, r0.join(' ')); else if (c0 === '탈것강화') mountUpCmd(p); else if (c0 === '정보') inspectCmd(p, r0.join(' ')); else if (c0 === '송금') giftCmd(p, r0.join(' ')); else if (c0 === '균열') riftCmd(p); else if (c0 === '조제') brewCmd(p, r0.join(' ')); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
