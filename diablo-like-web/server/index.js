@@ -403,7 +403,7 @@ function dailyKill(p) {
 function questKill(p, m) {
   if (m.minionOf) return; dailyKill(p); gainRep(p, m.type === 'boss' ? 25 : m.elite ? 4 : 1); const q = questOf(p); if (q.ty !== 'any' && q.ty !== m.type) return;
   if (++p.quest.prog < q.n) return;
-  const k = p.quest.i + 1, gold = 40 * k, xp = 60 * k; p.quest.i++; p.quest.prog = 0; p.gold += gold; p.inv.length < INV_MAX && p.inv.push(genPotion(p.level));
+  const k = p.quest.i + 1, gold = 40 * k, xp = 60 * k; p.quest.i++; p.quest.prog = 0; p.gold += gold; p.inv.length < INV_MAX && p.inv.push(genPotion(p.level)); if (k % 4 === 0 && p.inv.length < INV_MAX) { p.inv.push(genRejuv(p.level + 3)); log(p, '💖 보너스: 회복의 물약을 받았습니다!', '#ff9ad0'); }
   log(p, `퀘스트 완료! 골드 +${gold}, 경험치 +${xp}, 포션 1개`, '#ffd24a'); events.push({ t: 'lvl', x: p.x, y: p.y, id: p.id }); gainXp(p, xp); p.dirty = true; savePlayer(p);
 }
 const xpNext = (l) => Math.floor(40 * Math.pow(l, 1.6));
