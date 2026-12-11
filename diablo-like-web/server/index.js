@@ -9,7 +9,7 @@ const { WebSocketServer } = require('ws');
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SAVE_FILE = path.join(__dirname, '..', 'data', 'saves.json');
-const W = 80, H = 80;
+const W = 80, WH = 80, DGP = 68, DGN = 8, DG_S = 40, DG_X = 20, H = WH + 20 + DGN * DGP; // world is W x WH; dungeon areas are stacked below it
 const TOWN = { x: 40.5, y: 40.5 }, TOWN_R = 8;
 const TICK = 20, DT = 1 / TICK;
 const STASH_MAX = 30, STASH_BIG = 60, INV_MAX = 24, MAX_PLAYERS = parseInt(process.env.MAX_PLAYERS, 10) || 100, MAX_SAVES = 3000;
@@ -37,32 +37,87 @@ const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 2 : tiles[y * W + x]
 const solid = (x, y) => at(Math.floor(x), Math.floor(y)) !== 0;
 (function genMap() {
   const r = mulberry32(20240607);
-  for (let i = 0; i < W * H; i++) tiles[i] = 0;
-  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) tiles[y * W + x] = 2;
+  for (let i = 0; i < W * WH; i++) tiles[i] = 0;
+  for (let x = 0; x < W; x++) for (let y = 0; y < WH; y++) if (x < 2 || y < 2 || x >= W - 2 || y >= WH - 2) tiles[y * W + x] = 2;
   for (let b = 0; b < 140; b++) {
-    const cx = r() * W, cy = r() * H, rad = 1 + r() * 3.2, kind = r() < 0.6 ? 1 : 2;
+    const cx = r() * W, cy = r() * WH, rad = 1 + r() * 3.2, kind = r() < 0.6 ? 1 : 2;
     if (Math.hypot(cx - TOWN.x, cy - TOWN.y) < TOWN_R + 2 + rad) continue;
     for (let x = Math.floor(cx - rad - 1); x <= cx + rad + 1; x++) for (let y = Math.floor(cy - rad - 1); y <= cy + rad + 1; y++) {
-      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      if (x < 0 || y < 0 || x >= W || y >= WH) continue;
       if (Math.hypot(x - cx, y - cy) < rad * (0.6 + r() * 0.5)) tiles[y * W + x] = kind;
     }
   }
   for (let i = 0; i < 260; i++) { // scattered single trees/rocks
-    const x = ri(2, W - 3), y = ri(2, H - 3);
+    const x = ri(2, W - 3), y = ri(2, WH - 3);
     if (Math.hypot(x - TOWN.x, y - TOWN.y) > TOWN_R + 1) tiles[y * W + x] = r() < 0.7 ? 1 : 2;
   }
   // keep only the region connected to town; fill islands
-  const seen = new Uint8Array(W * H), q = [[40, 40]]; seen[40 * W + 40] = 1;
+  const seen = new Uint8Array(W * WH), q = [[40, 40]]; seen[40 * W + 40] = 1;
   while (q.length) {
     const [x, y] = q.pop();
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[ny * W + nx] || tiles[ny * W + nx]) continue;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= WH || seen[ny * W + nx] || tiles[ny * W + nx]) continue;
       seen[ny * W + nx] = 1; q.push([nx, ny]);
     }
   }
-  for (let i = 0; i < W * H; i++) if (!seen[i] && !tiles[i]) tiles[i] = 2;
+  for (let i = 0; i < W * WH; i++) if (!seen[i] && !tiles[i]) tiles[i] = 2;
 })();
+
+// ---------- dungeon layouts (generated once, stacked below the open world) ----------
+const dgOrigin = (sl) => ({ ox: DG_X, oy: WH + 20 + sl * DGP });
+const dgSlotOf = (e) => e.y < WH + 6 ? -1 : Math.min(DGN - 1, Math.floor((e.y - (WH + 6)) / DGP));
+const DGLAY = [];
+function genDungeon(sl, kind) {
+  const r = mulberry32(777 + sl * 131), rr = (a, b) => a + Math.floor(r() * (b - a + 1)), { ox, oy } = dgOrigin(sl), N = DG_S;
+  const idx = (x, y) => (oy + y) * W + ox + x;
+  const set = (x, y, v) => { if (x >= 0 && y >= 0 && x < N && y < N) tiles[idx(x, y)] = v; };
+  const get = (x, y) => (x < 0 || y < 0 || x >= N || y >= N) ? 2 : tiles[idx(x, y)];
+  const fillRect = (x, y, w, h, v) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) set(x + i, y + j, v); };
+  for (let y = -14; y < N + 14; y++) for (let x = 0; x < W; x++) { const yy = oy + y; if (yy >= WH && yy < H) tiles[yy * W + x] = 2; }
+  let start = { x: 3, y: N - 4 };
+  const carveL = (x1, y1, x2, y2) => { let x = x1, y = y1; while (x !== x2) { fillRect(x, y, 1, 2, 0); x += x2 > x ? 1 : -1; } while (y !== y2) { fillRect(x, y, 2, 1, 0); y += y2 > y ? 1 : -1; } };
+  if (kind === 'rooms') {
+    const rooms = [];
+    for (let t = 0; t < 400 && rooms.length < 8; t++) { const w = rr(6, 10), h = rr(6, 10), x = rr(2, N - w - 3), y = rr(2, N - h - 3); if (rooms.some((o) => x < o.x + o.w + 3 && x + w + 3 > o.x && y < o.y + o.h + 3 && y + h + 3 > o.y)) continue; rooms.push({ x, y, w, h }); }
+    for (const o of rooms) fillRect(o.x, o.y, o.w, o.h, 0);
+    for (let i = 1; i < rooms.length; i++) { const a = rooms[i - 1], b = rooms[i]; carveL(a.x + (a.w >> 1), a.y + (a.h >> 1), b.x + (b.w >> 1), b.y + (b.h >> 1)); }
+    start = { x: rooms[0].x + (rooms[0].w >> 1), y: rooms[0].y + (rooms[0].h >> 1) };
+  } else if (kind === 'cave') {
+    for (let tries = 0; tries < 40; tries++) {
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) set(x, y, (x < 2 || y < 2 || x >= N - 2 || y >= N - 2 || r() < 0.46) ? 2 : 0);
+      for (let it = 0; it < 4; it++) { const nxt = []; for (let y = 2; y < N - 2; y++) for (let x = 2; x < N - 2; x++) { let c = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (get(x + i, y + j)) c++; nxt.push([x, y, c >= 5 ? 2 : 0]); } for (const [x, y, v] of nxt) set(x, y, v); }
+      let best = null, bd = 1e9; for (let y = 2; y < N - 2; y++) for (let x = 2; x < N - 2; x++) if (!get(x, y)) { const d = Math.hypot(x - 4, y - (N - 5)); if (d < bd) { bd = d; best = { x, y }; } }
+      if (!best) continue; start = best;
+      let n = 0; const seen = new Set([best.y * N + best.x]), q = [best]; while (q.length) { const c = q.pop(); n++; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = c.x + dx, ny = c.y + dy, k = ny * N + nx; if (!get(nx, ny) && !seen.has(k)) { seen.add(k); q.push({ x: nx, y: ny }); } } }
+      if (n >= 380) break;
+    }
+  } else if (kind === 'maze') {
+    const CN = 9, cs = 4, vis = new Set(), cx0 = (c) => 2 + c * cs;
+    for (let cx = 0; cx < CN; cx++) for (let cy = 0; cy < CN; cy++) fillRect(cx0(cx), cx0(cy), 3, 3, 0);
+    const open = (ax, ay, bx, by) => { if (bx > ax) fillRect(cx0(ax) + 3, cx0(ay), 1, 3, 0); else if (bx < ax) fillRect(cx0(bx) + 3, cx0(ay), 1, 3, 0); else if (by > ay) fillRect(cx0(ax), cx0(ay) + 3, 3, 1, 0); else fillRect(cx0(ax), cx0(by) + 3, 3, 1, 0); };
+    const st = [[0, CN - 1]]; vis.add((CN - 1) * CN); 
+    while (st.length) { const [x, y] = st[st.length - 1], nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]).filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < CN && ny < CN && !vis.has(ny * CN + nx)); if (!nb.length) { st.pop(); continue; } const [nx, ny] = nb[Math.floor(r() * nb.length)]; vis.add(ny * CN + nx); open(x, y, nx, ny); st.push([nx, ny]); }
+    for (let i = 0; i < 14; i++) { const x = rr(0, CN - 2), y = rr(0, CN - 2); if (r() < 0.5) open(x, y, x + 1, y); else open(x, y, x, y + 1); }
+    start = { x: cx0(0) + 1, y: cx0(CN - 1) + 1 };
+  } else { // arena with pillars
+    fillRect(2, 2, N - 4, N - 4, 0);
+    for (let i = 0; i < 34; i++) { const x = rr(3, N - 5), y = rr(3, N - 5); if (Math.hypot(x - N / 2, y - (N - 5)) < 7) continue; fillRect(x, y, 2, 2, 2); }
+    start = { x: N >> 1, y: N - 4 };
+  }
+  // distances from the start; unreachable floor becomes rock
+  const dist2 = new Map([[start.y * N + start.x, 0]]), q = [start], cells = []; let maxd = 0, boss = start;
+  for (let qi = 0; qi < q.length; qi++) { const c = q[qi], d = dist2.get(c.y * N + c.x); cells.push({ x: c.x, y: c.y, d }); if (d > maxd) { maxd = d; boss = c; } for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = c.x + dx, ny = c.y + dy, k = ny * N + nx; if (!get(nx, ny) && !dist2.has(k)) { dist2.set(k, d + 1); q.push({ x: nx, y: ny }); } } }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!get(x, y) && !dist2.has(y * N + x)) set(x, y, 2);
+  DGLAY[sl] = { ox, oy, start: { x: ox + start.x + 0.5, y: oy + start.y + 0.5 }, cells, maxd, boss: { x: ox + boss.x + 0.5, y: oy + boss.y + 0.5 } };
+}
+const DGS = [
+  { n: '💀 지하 묘지', kind: 'rooms', req: 4, zone: 2, base: 6, count: 24, mon: ['skeleton', 'skeleton', 'zombie', 'archer', 'fallen'], bossV: 0, bossLvl: 12, d: '방과 복도로 이어진 묘지. 해골 군단과 해골왕.' },
+  { n: '🕷 거미 소굴', kind: 'cave', req: 9, zone: 3, base: 11, count: 28, mon: ['spider', 'spider', 'imp', 'fallen', 'zombie'], bossV: 1, bossLvl: 17, d: '독거미가 득실대는 동굴. 중독 주의, 여왕이 기다립니다.' },
+  { n: '❄ 얼음 요새', kind: 'maze', req: 15, zone: 4, base: 17, count: 26, mon: ['wraith', 'skeleton', 'archer', 'zombie', 'demon'], bossV: 2, bossLvl: 22, frost: true, d: '미로 같은 요새. 빙결 공격, 서리 리치.' },
+  { n: '🌋 용암 지옥', kind: 'arena', req: 21, zone: 5, base: 23, count: 22, mon: ['ogre', 'demon', 'wraith', 'imp'], bossV: 3, bossLvl: 28, lava: true, d: '기둥 가득한 투기장. 바닥에서 용암이 솟구칩니다. 오우거 왕.' },
+];
+for (let sl = 0; sl < DGN; sl++) genDungeon(sl, DGS[sl % 4].kind);
 const mapString = Array.from(tiles).join('');
 const inTown = (e) => dist(e, TOWN) < TOWN_R;
 
@@ -178,9 +233,9 @@ const monsters = new Map(), drops = new Map(), projectiles = [], players = new M
 let events = [];
 let reachable = [];
 (function collectSpots() {
-  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (!tiles[y * W + x] && Math.hypot(x + .5 - TOWN.x, y + .5 - TOWN.y) > TOWN_R + 3) reachable.push({ x: x + .5, y: y + .5 });
+  for (let y = 2; y < WH - 2; y++) for (let x = 2; x < W - 2; x++) if (!tiles[y * W + x] && Math.hypot(x + .5 - TOWN.x, y + .5 - TOWN.y) > TOWN_R + 3) reachable.push({ x: x + .5, y: y + .5 });
 })();
-function spawnMonster(spot, forceType, variant, isPack) {
+function spawnMonster(spot, forceType, variant, isPack, lvlOv) {
   const d = Math.hypot(spot.x - TOWN.x, spot.y - TOWN.y);
   let type = forceType;
   if (!type) {
@@ -188,7 +243,7 @@ function spawnMonster(spot, forceType, variant, isPack) {
     type = d >= 43 ? (r < 0.4 ? 'demon' : r < 0.7 ? 'ogre' : r < 0.9 ? 'wraith' : 'fallen') : d >= 38 ? (r < 0.3 ? 'demon' : r < 0.6 ? 'wraith' : r < 0.78 ? 'ogre' : r < 0.9 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.42 ? 'fallen' : r < 0.52 ? 'imp' : r < 0.64 ? 'spider' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.35 ? 'demon' : r < 0.52 ? 'wraith' : r < 0.67 ? 'ogre' : r < 0.8 ? 'archer' : r < 0.9 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
-  const lvl = type === 'boss' ? (variant === 3 ? 26 : variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0) + (d >= 43 ? 3 : 0);
+  const lvl = lvlOv ? lvlOv : type === 'boss' ? (variant === 3 ? 26 : variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0) + (d >= 43 ? 3 : 0);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
   m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = !isPack && type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) {
@@ -224,7 +279,7 @@ function meteorShower() {
   if (n) broadcastChat(null, '☄ 유성우! 마을 바깥 곳곳에 황금 조각이 떨어졌습니다. (미니맵의 노란 점을 찾아보세요)');
 }
 setInterval(meteorShower, METEOR_EVERY);
-const bossDots = () => { const o = []; for (const m of monsters.values()) if (m.type === 'boss') o.push([Math.round(m.x), Math.round(m.y), m.variant | 0]); return o; };
+const bossDots = () => { const o = []; for (const m of monsters.values()) if (m.type === 'boss' && m.y < WH) o.push([Math.round(m.x), Math.round(m.y), m.variant | 0]); return o; };
 const meteorDots = () => { const o = []; for (const d of drops.values()) if (d.meteor) o.push([Math.round(d.x), Math.round(d.y)]); return o; };
 const GOBLIN_EVERY = (parseInt(process.env.GOBLIN_EVERY_SEC, 10) || 480) * 1000;
 function spawnGoblin() {
@@ -238,7 +293,7 @@ setInterval(spawnGoblin, GOBLIN_EVERY);
 const BOUNTY_EVERY = (parseInt(process.env.BOUNTY_EVERY_SEC, 10) || 600) * 1000;
 function spawnBounty() {
   if (![...monsters.values()].every((m) => !m.bounty)) return;
-  const c = [...monsters.values()].filter((m) => m.type !== 'boss' && m.type !== 'goblin' && !m.minionOf && !m.elite && !m.variant && dist(m, TOWN) > 14);
+  const c = [...monsters.values()].filter((m) => m.y < WH && m.type !== 'boss' && m.type !== 'goblin' && !m.minionOf && !m.elite && !m.variant && dist(m, TOWN) > 14);
   if (!c.length) return; const m = pick(c);
   m.bounty = true; m.name = '현상수배 ' + m.name; m.maxhp = Math.round(m.maxhp * 3); m.hp = m.maxhp; m.dmg *= 1.3; m.xp *= 4; m.elite = 1;
   const dx = m.x - TOWN.x, dy = m.y - TOWN.y, dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? '동쪽' : '서쪽') : (dy > 0 ? '남쪽' : '북쪽');
@@ -361,6 +416,7 @@ const ACH = [
   { id: 'k100', n: '사냥꾼', d: '몬스터 100마리 처치', g: 150, ok: (p) => p.ach.kills >= 100 },
   { id: 'k500', n: '학살자', d: '몬스터 500마리 처치', g: 600, ok: (p) => p.ach.kills >= 500 },
   { id: 'el10', n: '정예 사냥꾼', d: '정예 몬스터 10마리 처치', g: 300, ok: (p) => p.ach.elites >= 10 },
+  { id: 'dungeon', n: '던전 정복자', d: '던전 클리어', g: 600, ok: (p) => p.ach.dungeons >= 1 },
   { id: 'boss', n: '보스 슬레이어', d: '보스 처치', g: 500, ok: (p) => p.ach.bosses >= 1 },
   { id: 'lich', n: '얼음 군주 사냥꾼', d: '프로스트 리치 처치', g: 1500, ok: (p) => p.ach.liches >= 1 },
   { id: 'rift1', n: '균열 수호자', d: '균열 1회 완료', g: 300, ok: (p) => p.ach.rifts >= 1 },
@@ -465,8 +521,8 @@ function cleanStash(a) {
   return a.filter((it) => it && typeof it === 'object' && typeof it.name === 'string' && (it.type === 'gear' || it.type === 'potion')).slice(0, STASH_BIG).map((it) => { it.id = uid(); return it; });
 }
 function cleanAch(a) {
-  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, kings: 0, hell: 0, rifts: 0, chests: 0, shrines: 0, herbsAll: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
-  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'kings', 'hell', 'rifts', 'chests', 'shrines', 'herbsAll', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
+  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, kings: 0, hell: 0, rifts: 0, chests: 0, shrines: 0, herbsAll: 0, ice: 0, rares: 0, dungeons: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
+  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'kings', 'hell', 'rifts', 'chests', 'shrines', 'herbsAll', 'ice', 'rares', 'dungeons']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
   if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
   return o;
 }
@@ -603,6 +659,7 @@ function bulkSellCmd(p, rest) {
 }
 function autoPotCmd(p) { p.autoPot = !p.autoPot; log(p, p.autoPot ? '🧪 자동 물약 켜짐: 체력 35% 미만이면 체력 물약을 자동 사용(4초 간격). 접속마다 다시 켜야 합니다.' : '🧪 자동 물약 꺼짐.', '#7fe08a'); }
 function whereCmd(p) {
+  { const sl = dgSlotOf(p); if (sl >= 0 && dgInst[sl]) { const i = dgInst[sl]; return log(p, `📍 ${DGS[i.ti].n} · 남은 몬스터 ${i.left}마리 · 보스 ${i.cleared ? '처치 완료' : '생존'} · 남은 시간 ${Math.max(0, Math.round((i.ends - Date.now()) / 1000))}초`, '#aaddff'); } }
   const d = dist(p, TOWN), z = d < 20 ? '초원' : d < 30 ? '메마른 땅' : d < 38 ? '잿빛 황무지' : d < 43 ? '얼음 지대' : '지옥';
   const dir = ['동', '남동', '남', '남서', '서', '북서', '북', '북동'][Math.round(((Math.atan2(p.y - TOWN.y, p.x - TOWN.x) * 180 / Math.PI + 360) % 360) / 45) % 8];
   log(p, inTown(p) ? '📍 마을 안' : `📍 ${z} · 마을에서 ${dir}쪽 ${Math.round(d)}칸 · 좌표 (${Math.round(p.x)}, ${Math.round(p.y)})`, '#aaddff');
@@ -847,6 +904,7 @@ function killMonster(m, p) {
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
   if (boss) for (const q of team) { const bg = 60 * m.lvl; q.gold += bg; gainRep(q, 25); q.dirty = true; log(q, `🏆 보스 처치 공훈: +${bg}G, 명성 +25 (함께 싸운 모두에게 지급)`, '#ffd24a'); }
   if (m.rift) { riftKill(m, p, team); return; }
+  if (dgSlotOf(m) >= 0) { dgKill(m); return; }
   if (m.minionOf || m.type === 'goblin') return;
   if (m.pack) return; // elite pack members do not respawn on their own (the elite's replacement brings a new pack)
   setTimeout(() => { const s = boss || m.type === 'necro' ? m.home : pick(reachable); const nm = spawnMonster(s, boss ? 'boss' : m.type === 'necro' ? 'necro' : undefined, boss ? m.variant : 0); if (boss && nm) broadcastChat(null, `💀 ${nm.name}이(가) 다시 나타났습니다! (Lv${nm.lvl}, 미니맵에서 위치 확인)`); }, boss ? 120000 : m.type === 'necro' ? 60000 : 18000);
@@ -920,21 +978,82 @@ function castSkill(p, n, tx, ty) {
   p.dirty = true;
 }
 
+
+// ---------- dungeon instances ----------
+const dgInst = new Array(DGN).fill(null), dgHaz = [], DG_MIN = 25;
+const dgIn = (p) => dgSlotOf(p);
+function dgMembers(sl) { return [...players.values()].filter((q) => dgSlotOf(q) === sl); }
+function dgToTown(q) { q.x = TOWN.x + rnd() * 2 - 1; q.y = TOWN.y + 1.5; q.path = null; q.order = null; q.recall = 0; q.back = null; }
+function dgClose(sl) {
+  for (const [id, m] of monsters) if (dgSlotOf(m) === sl) monsters.delete(id);
+  for (const [id, d] of drops) if (dgSlotOf(d) === sl) drops.delete(id);
+  for (let i = projectiles.length - 1; i >= 0; i--) if (dgSlotOf(projectiles[i]) === sl) projectiles.splice(i, 1);
+  for (let i = dgHaz.length - 1; i >= 0; i--) if (dgHaz[i].sl === sl) dgHaz.splice(i, 1);
+  dgInst[sl] = null;
+}
+function dgSpawn(inst) {
+  const D = DGS[inst.ti], L = DGLAY[inst.slot], pool = L.cells.filter((c) => c.d >= 9 && Math.hypot(L.ox + c.x + .5 - L.boss.x, L.oy + c.y + .5 - L.boss.y) > 6);
+  for (let i = 0; i < D.count && pool.length; i++) { const c = pick(pool), m = spawnMonster({ x: L.ox + c.x + .5, y: L.oy + c.y + .5 }, pick(D.mon), 0, false, D.base + ri(0, 2)); if (D.frost && !m.elite && rnd() < 0.35) m.affix = 'frost'; m.pack = true; }
+  const b = spawnMonster(L.boss, 'boss', D.bossV, false, D.bossLvl); b.pack = true; inst.boss = b.id;
+  const near = L.cells.filter((c) => { const d = Math.hypot(L.ox + c.x + .5 - L.boss.x, L.oy + c.y + .5 - L.boss.y); return d > 2 && d < 5; });
+  for (let i = 0; i < 4 && near.length; i++) { const c = pick(near), g = spawnMonster({ x: L.ox + c.x + .5, y: L.oy + c.y + .5 }, pick(D.mon), 0, true, D.base + 3); g.pack = true; }
+}
+function enterDungeon(p, ti) {
+  const D = DGS[ti]; if (!D || p.dead) return;
+  if (dgSlotOf(p) >= 0) return log(p, '이미 던전 안에 있습니다. (🏠로 귀환)', '#ff8855');
+  if (!inTown(p)) return log(p, '던전은 마을에서만 입장할 수 있습니다.', '#ff8855');
+  if (p.level < D.req) return log(p, `${D.n}은(는) Lv.${D.req} 이상만 입장할 수 있습니다.`, '#ff8855');
+  const group = [p, ...partyOf(p).filter((q) => q !== p && !q.dead && inTown(q) && q.level >= D.req)];
+  let inst = null;
+  for (const q of partyOf(p)) { const sl = dgSlotOf(q); if (sl >= 0 && dgInst[sl] && dgInst[sl].ti === ti && !dgInst[sl].cleared) { inst = dgInst[sl]; break; } }
+  if (!inst) {
+    const sl = [ti, ti + 4].find((x) => !dgInst[x]);
+    if (sl === undefined) return log(p, '이 던전은 지금 다른 파티가 모두 사용 중입니다. 잠시 후 다시 시도해 주세요.', '#ff8855');
+    inst = { slot: sl, ti, ends: Date.now() + DG_MIN * 60000, boss: 0, cleared: false, left: 0 }; dgInst[sl] = inst; dgSpawn(inst);
+  }
+  const L = DGLAY[inst.slot];
+  for (const q of group) { q.x = L.start.x + rnd() - .5; q.y = L.start.y + rnd() - .5; q.path = null; q.order = null; q.recall = 0; q.dirty = true; log(q, `🏰 ${D.n} 입장! 제한 시간 ${DG_MIN}분. 안쪽 깊은 곳의 보스를 처치하세요. (🏠로 귀환)`, '#ffd24a'); }
+  if (group.length > 1) log(p, `👥 파티원 ${group.length - 1}명이 함께 입장했습니다.`, '#9be3ff');
+}
+setInterval(() => {
+  const now = Date.now();
+  for (let sl = 0; sl < DGN; sl++) {
+    const inst = dgInst[sl]; if (!inst) continue;
+    const mem = dgMembers(sl);
+    if (!mem.length) { dgClose(sl); continue; }
+    if (now >= inst.ends) { for (const q of mem) { dgToTown(q); log(q, '⏰ 던전 제한 시간이 끝나 마을로 돌아왔습니다.', '#ffd24a'); q.dirty = true; } dgClose(sl); continue; }
+    let left = 0; for (const m of monsters.values()) if (dgSlotOf(m) === sl && m.id !== inst.boss && !m.minionOf) left++; inst.left = left;
+    if (DGS[inst.ti].lava) for (const q of mem) if (!q.dead && rnd() < 0.6) { const a = rnd() * 6.28, r = 1 + rnd() * 4, x = q.x + Math.cos(a) * r, y = q.y + Math.sin(a) * r; if (!solid(x, y)) { dgHaz.push({ x, y, t: 1.3, sl }); events.push({ t: 'nova', x, y }); } }
+  }
+}, 1000);
+setInterval(() => {
+  for (let i = dgHaz.length - 1; i >= 0; i--) { const h = dgHaz[i]; h.t -= 0.1; if (h.t > 0) continue; dgHaz.splice(i, 1); events.push({ t: 'boom', x: h.x, y: h.y }); for (const q of players.values()) if (!q.dead && dgSlotOf(q) === h.sl && Math.hypot(q.x - h.x, q.y - h.y) < 1.8) hurtPlayer(q, 14 + q.level * 2.5, { lvl: 20, name: '용암 분출', type: 'hazard' }); }
+}, 100);
+function dgKill(m) {
+  const sl = dgSlotOf(m), inst = dgInst[sl]; if (!inst || m.id !== inst.boss) return;
+  inst.cleared = true; inst.ends = Math.min(inst.ends, Date.now() + 180000);
+  const D = DGS[inst.ti];
+  for (let i = 0; i < 3; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(1, m.lvl), 'rare', true, 60));
+  const g = 150 * m.lvl; addDrop(m.x, m.y + 1, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' });
+  for (const q of dgMembers(sl)) { q.ach.dungeons = (q.ach.dungeons | 0) + 1; checkAch(q); log(q, `🏆 ${D.n} 클리어! 보물이 떨어졌습니다. 3분 뒤 자동으로 마을로 돌아갑니다.`, '#ffd24a'); q.dirty = true; }
+  broadcastChat(null, `🏰 ${D.n}이(가) 클리어되었습니다!`);
+}
+
 // ---------- tick ----------
 function stepPlayer(p) {
   if (p.dead <= 0 && tickN % 5 === 0) for (const d of [...drops.values()]) if (d.item.type === 'gold' && Math.abs(d.x - p.x) < 1.5 && Math.abs(d.y - p.y) < 1.5) pickUp(p, d);
   if (p.dead <= 0 && inTown(p)) { const cap = xpNext(p.level) * 1.5; if (p.rested < cap) p.rested = Math.min(cap, p.rested + cap / 600 * DT); }
   if (p.buff) { p.buff.t -= DT; if (p.buff.t <= 0) { p.buff = null; recalc(p); p.dirty = true; log(p, '제단의 효과가 사라졌습니다.', '#aaa'); } }
-  if (p.dead <= 0 && !p.wpTo) { const dd = dist(p, TOWN), zz = dd >= 43 ? 5 : dd >= 38 ? 4 : dd >= 30 ? 3 : dd >= 20 ? 2 : 0; if (zz && !p.wp[zz] && !solid(p.x, p.y)) { p.wp[zz] = { x: +p.x.toFixed(2), y: +p.y.toFixed(2) }; log(p, '🌀 웨이포인트 등록! 마을에서 바로 이동할 수 있습니다.', '#bfe6ff'); p.dirty = true; savePlayer(p); sendInv(p); } }
-  if (!p.ach.hell && p.dead <= 0 && dist(p, TOWN) >= 43) { p.ach.hell = 1; log(p, '🌋 지옥의 문턱에 들어섰습니다. 이곳의 몬스터는 극도로 위험합니다!', '#ff9a6a'); checkAch(p); }
-  if (!p.ach.ice && p.dead <= 0 && dist(p, TOWN) >= 38) { p.ach.ice = 1; log(p, '❄ 얼음 지대에 들어섰습니다. 이곳의 몬스터는 훨씬 강합니다!', '#bfe6ff'); checkAch(p); }
+  if (p.dead <= 0 && !p.wpTo && p.y < WH) { const dd = dist(p, TOWN), zz = dd >= 43 ? 5 : dd >= 38 ? 4 : dd >= 30 ? 3 : dd >= 20 ? 2 : 0; if (zz && !p.wp[zz] && !solid(p.x, p.y)) { p.wp[zz] = { x: +p.x.toFixed(2), y: +p.y.toFixed(2) }; log(p, '🌀 웨이포인트 등록! 마을에서 바로 이동할 수 있습니다.', '#bfe6ff'); p.dirty = true; savePlayer(p); sendInv(p); } }
+  if (!p.ach.hell && p.dead <= 0 && p.y < WH && dist(p, TOWN) >= 43) { p.ach.hell = 1; log(p, '🌋 지옥의 문턱에 들어섰습니다. 이곳의 몬스터는 극도로 위험합니다!', '#ff9a6a'); checkAch(p); }
+  if (!p.ach.ice && p.dead <= 0 && p.y < WH && dist(p, TOWN) >= 38) { p.ach.ice = 1; log(p, '❄ 얼음 지대에 들어섰습니다. 이곳의 몬스터는 훨씬 강합니다!', '#bfe6ff'); checkAch(p); }
   if (p.dead > 0) {
     p.dead -= DT;
     if (p.dead <= 0) { p.dead = 0; p.hp = Math.ceil(p.maxhp / 2); p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; p.path = null; sendInv(p); }
     return;
   }
   p.atkCd -= DT; p.atk = Math.max(0, p.atk - DT); p.repath -= DT;
-  if (p.recall > 0) { p.recall -= DT; if (p.recall <= 0) { p.recall = 0; if (p.wpTo && p.wp[p.wpTo] && inTown(p)) { const wz = p.wpTo; p.x = p.wp[wz].x; p.y = p.wp[wz].y; p.wpTo = null; } else if (p.recallBack && p.back && !solid(p.back.x, p.back.y)) { p.x = p.back.x; p.y = p.back.y; p.back = null; } else { if (!inTown(p)) p.back = { x: p.x, y: p.y }; p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; } p.wpTo = null; p.recallBack = false; p.path = null; p.order = null; events.push({ t: 'heal', x: p.x, y: p.y, k: 'mp' }); log(p, inTown(p) ? '마을로 귀환했습니다. (🏠를 다시 누르면 이전 장소로 돌아갑니다)' : '이전 장소로 돌아왔습니다.', '#aaddff'); } }
+  if (p.recall > 0) { p.recall -= DT; if (p.recall <= 0) { p.recall = 0; if (p.wpTo && p.wp[p.wpTo] && inTown(p)) { const wz = p.wpTo; p.x = p.wp[wz].x; p.y = p.wp[wz].y; p.wpTo = null; } else if (p.recallBack && p.back && !solid(p.back.x, p.back.y)) { p.x = p.back.x; p.y = p.back.y; p.back = null; } else { if (!inTown(p) && dgSlotOf(p) < 0) p.back = { x: p.x, y: p.y }; p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; } p.wpTo = null; p.recallBack = false; p.path = null; p.order = null; events.push({ t: 'heal', x: p.x, y: p.y, k: 'mp' }); log(p, inTown(p) ? '마을로 귀환했습니다. (🏠를 다시 누르면 이전 장소로 돌아갑니다)' : '이전 장소로 돌아왔습니다.', '#aaddff'); } }
   for (const k in p.skillCd) p.skillCd[k] -= DT;
   if (p.chill > 0) p.chill = Math.max(0, p.chill - DT);
   if (p.warcry > 0) { p.warcry -= DT; if (p.warcry <= 0) { p.warcry = 0; recalc(p); } }
@@ -1081,7 +1200,7 @@ setInterval(() => {
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
       t: 's', tick: tickN, bm: bloodMoon ? 1 : 0,
-      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4, 5].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
+      me: { dg: (() => { const sl = dgSlotOf(p), i = sl >= 0 ? dgInst[sl] : null; return i ? [i.ti, Math.max(0, Math.round((i.ends - Date.now()) / 1000)), i.left, i.cleared ? 1 : 0] : undefined; })(), x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4, 5].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], sh: [], ch: [], pt: [], hb: [], mz: meteorDots(), bz: bossDots(), ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, mt: q.mounted ? q.mount : 0, g: q.guild || '', ti: q.title || '', dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
@@ -1133,7 +1252,7 @@ wss.on('connection', (ws) => {
       }
       if (players.size >= MAX_PLAYERS) return ws.send(JSON.stringify({ t: 'err', text: '서버가 가득 찼습니다. 잠시 후 다시 시도하세요.' }));
       p = createPlayer(ws, name, msg.save); players.set(p.id, p);
-      send(p, { t: 'init', achDefs: ACH.map((x) => ({ id: x.id, n: x.n, d: x.d, g: x.g })), token: p.token, id: p.id, w: W, h: H, map: mapString, town: { x: TOWN.x, y: TOWN.y, r: TOWN_R } });
+      send(p, { t: 'init', achDefs: ACH.map((x) => ({ id: x.id, n: x.n, d: x.d, g: x.g })), token: p.token, id: p.id, w: W, h: H, wh: WH, dgp: DGP, dgn: DGN, dgs: DGS.map((d) => ({ n: d.n, req: d.req, zone: d.zone, d: d.d })), map: mapString, town: { x: TOWN.x, y: TOWN.y, r: TOWN_R } });
       dailyLogin(p); checkAch(p); sendInv(p); savePlayer(p); log(p, `${name} 님, 환영합니다. 마을 밖으로 나가 몬스터를 처치하세요.`, '#aaddff');
       broadcastChat(null, `${name} 님이 접속했습니다. (온라인 ${players.size}명)`);
       return;
@@ -1173,6 +1292,7 @@ wss.on('connection', (ws) => {
         p.gold -= cost; const pot = genPotion(p.level); pot.kind = msg.kind === 'mp' ? 'mp' : 'hp'; pot.name = pot.kind === 'hp' ? 'Healing Potion' : 'Mana Potion'; pot.amt = 40 + p.level * 12; p.inv.push(pot); p.dirty = true; savePlayer(p); break; }
       case 'stat': { const k = msg.k; if (!['str', 'dex', 'vit', 'ene'].includes(k) || statPoints(p) <= 0) break; p.stats[k]++; recalc(p); p.dirty = true; savePlayer(p); break; }
       case 'cls': { const c = msg.c | 0; if (!CLASSES[c] || c === (p.cls | 0) || c === 0) break; if (!inTown(p)) { log(p, '직업은 마을에서만 바꿀 수 있습니다.', '#ff8855'); break; } const cost = (p.cls | 0) ? 300 * p.level : 0; if (p.gold < cost) { log(p, `직업을 바꾸려면 ${cost}G가 필요합니다.`, '#ff8855'); break; } p.gold -= cost; p.cls = c; p.warcry = 0; p.shield = 0; p.dirty = true; recalc(p); savePlayer(p); sendInv(p); log(p, `🎓 ${CLASSES[c].n}(으)로 전직했습니다!${cost ? ' (-' + cost + 'G)' : ''}`, '#ffd24a'); broadcastChat(null, `🎓 ${p.name} 님이 ${CLASSES[c].n}(으)로 전직했습니다!`); break; }
+      case 'dg': enterDungeon(p, msg.k | 0); break;
       case 'skup': { const k = msg.n | 0; if (!SKILLS[k] || skillPoints(p) <= 0 || p.skills[k] >= 10) break; p.skills[k]++; p.dirty = true; savePlayer(p); break; }
       case 'mount': { if (p.dead > 0) break; if (!p.mount) { if (!inTown(p)) { log(p, '탈것은 마을에서 구매할 수 있습니다.', '#ff8855'); break; } if (p.gold < MOUNT_COST) { log(p, `골드가 부족합니다. (${MOUNT_COST}G)`, '#ff8855'); break; } p.gold -= MOUNT_COST; p.mount = 1; log(p, '🐎 탈것을 구매했습니다! 🐎 버튼으로 타고 내립니다. (이동속도 +50%, 피격 시 낙마)', '#ffd24a'); p.dirty = true; savePlayer(p); sendInv(p); break; } p.mounted = !p.mounted; log(p, p.mounted ? '🐎 탈것에 올랐습니다.' : '탈것에서 내렸습니다.', '#aaddff'); break; }
       case 'pet': { if (p.dead > 0) break; if (!p.pet) { if (!inTown(p)) { log(p, '동물 친구는 마을에서 구매할 수 있습니다.', '#ff8855'); break; } if (p.gold < PET_COST) { log(p, `골드가 부족합니다. (${PET_COST}G)`, '#ff8855'); break; } p.gold -= PET_COST; p.pet = 1; p.petOn = true; log(p, '🐺 동물 친구를 데려왔습니다! 🐺 버튼으로 부르고 돌려보냅니다.', '#ffd24a'); p.dirty = true; savePlayer(p); sendInv(p); break; } p.petOn = !p.petOn; log(p, p.petOn ? '🐺 동물 친구를 불렀습니다.' : '동물 친구를 돌려보냈습니다.', '#aaddff'); break; }

@@ -59,10 +59,10 @@ const Snd = (() => {
 
   // ---------- state ----------
   let ws = null, joined = false, myId = 0, W = 0, H = 0, tiles = null, town = { x: 40.5, y: 40.5, r: 8 };
-  let zone = null, variant = null, miniBase = null;
+  let zone = null, variant = null, miniBase = null, WHc = 80, DGPc = 68, dgsInfo = [];
   let me = { x: 40, y: 40, hp: 1, mp: 1, maxhp: 1, maxmp: 1, xp: 0, xpn: 1, lvl: 1, dead: 0, cd: [0, 0, 0] };
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
-  let pstats = {}, ppts = 0, pskills = {}, pspts = 0, pcls = 0;
+  let pstats = {}, ppts = 0, pskills = {}, pspts = 0, pcls = 0, stashCap = 30;
   const DEFSK = [['🔥', '파이어볼', '피해 +15%/레벨'], ['❄️', '프로스트 노바', '피해·범위 증가'], ['⚔️', '회전 베기', '피해·범위 증가'], ['✨', '순간이동', '거리↑ 쿨타임↓'], ['☄️', '유성 낙하 (Lv10)', '피해·범위 증가']];
   const CLSK = {
     1: { n: '전사', sk: [DEFSK[0], ['📣', '전투 함성', '8초 공격력 +30%, 체력 10% 회복'], ['🪓', '강타 회전', '넓은 범위 강한 피해'], ['🐗', '돌진', '돌진하며 피해'], ['🌋', '대지 분쇄 (Lv10)', '주변 둔화+큰 피해']] },
@@ -120,11 +120,11 @@ const Snd = (() => {
       case 'err': if (reconnecting && m.dup) { try { ws.close(); } catch (e) {} break; } $('err').textContent = m.text; try { ws.close(); } catch (e) {} break;
       case 'init': {
         achDefs = m.achDefs || [];
-        joined = true; keepAwake(); reconnecting = false; retries = 0; $('conn').style.display = 'none'; token = m.token || token; players.clear(); monsters.clear(); camInit = false; myId = m.id; W = m.w; H = m.h; town = m.town; tiles = Uint8Array.from(m.map, Number);
+        joined = true; keepAwake(); reconnecting = false; retries = 0; $('conn').style.display = 'none'; token = m.token || token; players.clear(); monsters.clear(); camInit = false; myId = m.id; W = m.w; H = m.h; WHc = m.wh || H; DGPc = m.dgp || 68; dgsInfo = m.dgs || []; town = m.town; tiles = Uint8Array.from(m.map, Number);
         zone = new Uint8Array(W * H); variant = new Uint8Array(W * H);
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
           const d = Math.hypot(x + .5 - town.x, y + .5 - town.y);
-          zone[y * W + x] = d < town.r ? 0 : d < 20 ? 1 : d < 30 ? 2 : d < 38 ? 3 : d < 43 ? 4 : 5; variant[y * W + x] = Sprites.hash(x, y) % 3;
+          zone[y * W + x] = y >= WHc ? ((dgsInfo[Math.max(0, Math.floor((y - WHc - 6) / DGPc)) % 4] || {}).zone || 5) : d < town.r ? 0 : d < 20 ? 1 : d < 30 ? 2 : d < 38 ? 3 : d < 43 ? 4 : 5; variant[y * W + x] = Sprites.hash(x, y) % 3;
         }
         if ($('btnAtk') && matchMedia('(pointer:coarse)').matches) addLog('화면을 탭해 이동·공격하고, 아래 버튼으로 스킬을 쓰세요.', '#aaddff'); buildMini(); localStorage.setItem('dpo-name', $('nameIn').value.trim()); $('login').style.display = 'none'; break;
       }
@@ -194,7 +194,7 @@ const Snd = (() => {
     $('xpFill').style.width = (100 * me.xp / me.xpn) + '%';
     const mine = players.get(myId);
     const QN = { skeleton: '해골', zombie: '좀비', fallen: '타락한 자', archer: '뼈 궁수', any: '몬스터', demon: '피의 악마', necro: '강령술사', boss: '뼈의 군주', imp: '임프', spider: '독거미', ogre: '오우거', wraith: '망령' };
-    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}${pcls ? ' ' + CLSK[pcls].n : ''}  ·  근처 ${players.size}명` + (me.df ? '  🔥악몽' : '') + (autoAtk ? '  ⚔' : '') + (bloodMoon ? '  🌑×2' : nightA > 0.18 ? '  🌙' : '') + (rainA > 0.3 ? '  🌧' : '') + (me.hbn > 0 ? `  🌿${me.hbn}` : '') + (me.rs > 0 ? `\n💤 휴식 경험치 +${me.rs}` : '') + (me.bf ? `\n✨ ${{ power: '힘의 제단', haste: '신속의 제단', wisdom: '지혜의 제단' }[me.bf[0]] || ''} ${me.bf[1]}초` : '') + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
+    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}${pcls ? ' ' + CLSK[pcls].n : ''}  ·  근처 ${players.size}명` + (me.df ? '  🔥악몽' : '') + (autoAtk ? '  ⚔' : '') + (bloodMoon ? '  🌑×2' : nightA > 0.18 ? '  🌙' : '') + (rainA > 0.3 ? '  🌧' : '') + (me.hbn > 0 ? `  🌿${me.hbn}` : '') + (me.rs > 0 ? `\n💤 휴식 경험치 +${me.rs}` : '') + (me.bf ? `\n✨ ${{ power: '힘의 제단', haste: '신속의 제단', wisdom: '지혜의 제단' }[me.bf[0]] || ''} ${me.bf[1]}초` : '') + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.dg ? `\n🏰 ${(dgsInfo[me.dg[0]] || {}).n || '던전'} · 남은 몬스터 ${me.dg[2]} · ${me.dg[3] ? '✔ 클리어 (곧 귀환)' : '보스를 처치하세요'} · ${Math.floor(me.dg[1] / 60)}:${String(me.dg[1] % 60).padStart(2, '0')}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.querySelector('.cdm').style.height = Math.min(100, 100 * me.cd[i] / SKCD[i]) + '%'; el.classList.toggle('sel', selSkill === i + 1); });
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.style.opacity = me.lvl >= SKLV[i] ? 1 : 0.35; el.dataset.lock = me.lvl >= SKLV[i] ? '' : 'Lv' + SKLV[i]; });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
@@ -322,10 +322,11 @@ const Snd = (() => {
       ['⚗합성', slots.map((s) => ['합성 ' + s, '/합성 ' + s])],
       ['💰금융', [['잔액', '/잔액'], ['저금', '/저금 ', '저금할 금액 (또는 전부)'], ['출금', '/출금 ', '출금할 금액 (또는 전부)'], ['송금', '/송금 ', '받는 사람 이름과 금액 (예: 철수 500)'], ['내기 신청', '/내기 ', '상대 이름과 금액 (예: 철수 300)'], ['내기 수락', '/내기수락'], ['거래 신청', '/거래 ', '거래할 플레이어 이름'], ['거래 수락', '/거래수락']]],
       ['🎓직업', [['전사 (체력↑ 근접)', '@cls1'], ['마법사 (마나↑ 화력)', '@cls2'], ['궁수 (원거리)', '@cls3'], ['성직자 (치유/방어)', '@cls4']]],
+      ['🏰던전', [['💀 묘지 (Lv4+)', '@dg0'], ['🕷 거미 소굴 (Lv9+)', '@dg1'], ['❄ 얼음 요새 (Lv15+)', '@dg2'], ['🌋 용암 지옥 (Lv21+)', '@dg3']]],
       ['👥소셜', [['파티 초대', '/파티 ', '초대할 플레이어 이름'], ['파티 수락', '/수락'], ['파티 탈퇴', '/탈퇴'], ['길드', '/길드 ', '길드 이름'], ['길드 탈퇴', '/길드탈퇴'], ['귓속말', '/귓 ', '받는 사람 이름과 메시지 (예: 철수 안녕)'], ['답장', '/답 ', '답장할 메시지'], ['주사위', '/주사위'], ['춤', '/춤'], ['인사', '/인사'], ['웃음', '/웃음'], ['박수', '/박수'], ['도발', '/도발']]]
     ];
     const el = $('cmdrow'); const tabBar = document.createElement('div'); tabBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:3px;margin-top:4px'; const body = document.createElement('div'); body.style.cssText = 'display:flex;flex-wrap:wrap;gap:3px;margin-top:4px';
-    const show = (k) => { body.innerHTML = ''; [...tabBar.children].forEach((b, j) => { b.style.outline = j === k ? '2px solid #ffd24a' : 'none'; }); for (const [t, cmd, ask] of TABS[k][1]) { const b = document.createElement('button'); b.className = 'sb'; b.style.cssText = 'white-space:nowrap;flex:0 0 auto;padding:6px 9px'; b.textContent = t; b.onclick = () => { if (cmd.startsWith('@cls')) { send({ t: 'cls', c: +cmd.slice(4) }); return; } if (ask) { const v = window.prompt(t + ': ' + ask); if (v === null || !v.trim()) return; send({ t: 'chat', text: cmd + v.trim() }); } else send({ t: 'chat', text: cmd }); }; body.appendChild(b); } };
+    const show = (k) => { body.innerHTML = ''; [...tabBar.children].forEach((b, j) => { b.style.outline = j === k ? '2px solid #ffd24a' : 'none'; }); for (const [t, cmd, ask] of TABS[k][1]) { const b = document.createElement('button'); b.className = 'sb'; b.style.cssText = 'white-space:nowrap;flex:0 0 auto;padding:6px 9px'; b.textContent = t; b.onclick = () => { if (cmd.startsWith('@dg')) { send({ t: 'dg', k: +cmd.slice(3) }); return; } if (cmd.startsWith('@cls')) { send({ t: 'cls', c: +cmd.slice(4) }); return; } if (ask) { const v = window.prompt(t + ': ' + ask); if (v === null || !v.trim()) return; send({ t: 'chat', text: cmd + v.trim() }); } else send({ t: 'chat', text: cmd }); }; body.appendChild(b); } };
     TABS.forEach((tb, k) => { const b = document.createElement('button'); b.className = 'sb'; b.style.cssText = 'white-space:nowrap;flex:0 0 auto;padding:6px 9px'; b.textContent = tb[0]; b.onclick = () => show(k); tabBar.appendChild(b); });
     el.appendChild(tabBar); el.appendChild(body); show(0); }
   renderWp(); $('btnPet').onclick = () => send({ t: 'pet' }); $('btnMount').onclick = () => send({ t: 'mount' });
@@ -500,8 +501,8 @@ const Snd = (() => {
     }
     ctx.restore();
     if (me && me.maxhp > 1 && me.hp > 0 && me.hp < me.maxhp * 0.3) { const k = (1 - me.hp / (me.maxhp * 0.3)) * (0.5 + 0.5 * Math.sin(Date.now() / 220)), g = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); g.addColorStop(0, 'rgba(180,0,0,0)'); g.addColorStop(1, `rgba(180,0,0,${(0.45 * k).toFixed(3)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH); }
-    { const ph = (Date.now() / 1000 % 480) / 480, k = Math.max(0, Math.sin(ph * Math.PI * 2)); nightA = 0.34 * Math.pow(k, 0.8); if (nightA > 0.01) { ctx.fillStyle = `rgba(8,16,60,${nightA.toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } }
-    { const cyc = Date.now() / 1000 % 720, rain = cyc > 540 ? Math.min(1, (cyc - 540) / 15, (720 - cyc) / 15) : 0; rainA = rain; if (rain > 0.02 && az < 4) { ctx.strokeStyle = `rgba(170,200,255,${(0.35 * rain).toFixed(2)})`; ctx.lineWidth = 1.5; ctx.beginPath(); const tt = performance.now() / 1000; for (let i = 0; i < 70; i++) { const x = ((i * 97.13 + tt * 40) % (VW + 40)) - 20, y = ((i * 53.77 + tt * 520 + i * i * 7) % (VH + 60)) - 30; ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 16); } ctx.stroke(); ctx.fillStyle = `rgba(30,50,90,${(0.1 * rain).toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } }
+    { const ph = (Date.now() / 1000 % 480) / 480, k = Math.max(0, Math.sin(ph * Math.PI * 2)); nightA = me.y >= WHc ? 0 : 0.34 * Math.pow(k, 0.8); if (nightA > 0.01) { ctx.fillStyle = `rgba(8,16,60,${nightA.toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } }
+    { const cyc = Date.now() / 1000 % 720, rain = cyc > 540 ? Math.min(1, (cyc - 540) / 15, (720 - cyc) / 15) : 0; rainA = rain; if (rain > 0.02 && az < 4 && me.y < WHc) { ctx.strokeStyle = `rgba(170,200,255,${(0.35 * rain).toFixed(2)})`; ctx.lineWidth = 1.5; ctx.beginPath(); const tt = performance.now() / 1000; for (let i = 0; i < 70; i++) { const x = ((i * 97.13 + tt * 40) % (VW + 40)) - 20, y = ((i * 53.77 + tt * 520 + i * i * 7) % (VH + 60)) - 30; ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 16); } ctx.stroke(); ctx.fillStyle = `rgba(30,50,90,${(0.1 * rain).toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } }
     if (bloodMoon) { ctx.fillStyle = `rgba(110,0,20,${0.14 + 0.04 * Math.sin(tNow * 2)})`; ctx.fillRect(0, 0, VW, VH); }
     // low-HP warning: pulsing red vignette (below 30% HP)
     if (me.maxhp > 1 && me.hp > 0 && me.hp < me.maxhp * 0.3) {
@@ -541,12 +542,16 @@ const Snd = (() => {
   const mini = $('mini'), mg = mini.getContext('2d');
   function drawMini() {
     if (!miniBase) return;
-    mg.clearRect(0, 0, 80, 80); mg.drawImage(miniBase, 0, 0);
-    mg.fillStyle = '#ff3030'; for (const m of monsters.values()) mg.fillRect(Math.floor(m.x), Math.floor(m.y), m.ty === 'boss' ? 3 : 1, m.ty === 'boss' ? 3 : 1);
-    mg.fillStyle = '#ffe14a'; for (const [mx, my] of meteors) mg.fillRect(mx - 1, my - 1, 3, 3);
-    for (const [bx, by, bv] of bossDots) { mg.fillStyle = ['#ff3030', '#ff40a0', '#60c0ff', '#ff9a30'][bv] || '#ff3030'; mg.fillRect(bx - 2, by - 2, 5, 5); mg.strokeStyle = '#fff'; mg.lineWidth = 1; mg.strokeRect(bx - 2.5, by - 2.5, 6, 6); }
-    mg.fillStyle = '#5ac8ff'; for (const p of players.values()) if (p.id !== myId) mg.fillRect(Math.floor(p.x) - 1, Math.floor(p.y) - 1, 3, 3);
-    mg.fillStyle = '#ffd24a'; mg.fillRect(Math.floor(me.x) - 1, Math.floor(me.y) - 1, 3, 3);
+    const inDg = me.y >= WHc, sw = inDg ? 40 : 80, sx = inDg ? 20 : 0, sy = inDg ? Math.floor((me.y - WHc - 6) / DGPc) * DGPc + WHc + 20 : 0, k = 80 / sw;
+    const X = (v) => (v - sx) * k, Y = (v) => (v - sy) * k;
+    mg.clearRect(0, 0, 80, 80); mg.drawImage(miniBase, sx, sy, sw, sw, 0, 0, 80, 80);
+    mg.fillStyle = '#ff3030'; for (const m of monsters.values()) mg.fillRect(Math.floor(X(m.x)), Math.floor(Y(m.y)), (m.ty === 'boss' ? 3 : 1) * (inDg ? 2 : 1), (m.ty === 'boss' ? 3 : 1) * (inDg ? 2 : 1));
+    if (!inDg) {
+      mg.fillStyle = '#ffe14a'; for (const [mx, my] of meteors) mg.fillRect(mx - 1, my - 1, 3, 3);
+      for (const [bx, by, bv] of bossDots) { mg.fillStyle = ['#ff3030', '#ff40a0', '#60c0ff', '#ff9a30'][bv] || '#ff3030'; mg.fillRect(bx - 2, by - 2, 5, 5); mg.strokeStyle = '#fff'; mg.lineWidth = 1; mg.strokeRect(bx - 2.5, by - 2.5, 6, 6); }
+    }
+    mg.fillStyle = '#5ac8ff'; for (const p of players.values()) if (p.id !== myId) mg.fillRect(Math.floor(X(p.x)) - 1, Math.floor(Y(p.y)) - 1, 3, 3);
+    mg.fillStyle = '#ffd24a'; mg.fillRect(Math.floor(X(me.x)) - 1, Math.floor(Y(me.y)) - 1, 3, 3);
   }
   requestAnimationFrame(frame);
 
