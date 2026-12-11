@@ -229,7 +229,7 @@ function stepChests() {
       c.cd = 120; const lv = Math.max(1, Math.min(12, 1 + Math.floor((dist(c, TOWN) - TOWN_R - 3) / 5)) + (dist(c, TOWN) >= 38 ? 3 : 0));
       const n = ri(1, 2); for (let i = 0; i < n; i++) addDrop(c.x + rnd() - .5, c.y + rnd() - .5, genItem(lv, rnd() < 0.15 ? 'rare' : false, true, p.mf | 0));
       const g = ri(8, 16) * lv; addDrop(c.x, c.y + .5, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' });
-      log(p, '📦 보물 상자를 열었습니다!', '#ffd24a'); events.push({ t: 'heal', x: c.x, y: c.y, k: 'mp' }); break;
+      log(p, '📦 보물 상자를 열었습니다!', '#ffd24a'); p.ach.chests++; checkAch(p); events.push({ t: 'heal', x: c.x, y: c.y, k: 'mp' }); break;
     }
   }
 }
@@ -266,7 +266,7 @@ function riftKill(m, p, team) {
   for (const [rid, r] of rifts) {
     if (!r.ids.delete(m.id) || r.ids.size > 0) continue;
     rifts.delete(rid); const gold = 100 * r.L;
-    for (const q of team) { q.gold += gold; gainRep(q, 20); for (let i = 0; i < 2; i++) { if (q.inv.length < INV_MAX) q.inv.push(genItem(r.L, 'rare', true, q.mf | 0)); } log(q, `🌀 균열 완료! 골드 +${gold}, 희귀 장비 2개, 명성 +20`, '#ffd24a'); q.dirty = true; savePlayer(q); sendInv(q); }
+    for (const q of team) { q.gold += gold; gainRep(q, 20); q.ach.rifts++; checkAch(q); for (let i = 0; i < 2; i++) { if (q.inv.length < INV_MAX) q.inv.push(genItem(r.L, 'rare', true, q.mf | 0)); } log(q, `🌀 균열 완료! 골드 +${gold}, 희귀 장비 2개, 명성 +20`, '#ffd24a'); q.dirty = true; savePlayer(q); sendInv(q); }
     broadcastChat(null, `🌀 균열이 닫혔습니다! ${p.name} 님이 마지막 몬스터를 처치했습니다.`);
   }
 }
@@ -284,7 +284,7 @@ function stepHerbs() {
     if (h.cd > 0) { h.cd -= DT; if (h.cd <= 0) { const sp = pick(reachable); h.x = sp.x; h.y = sp.y; h.cd = 0; } continue; }
     for (const p of players.values()) {
       if (p.dead > 0 || inTown(p) || Math.hypot(p.x - h.x, p.y - h.y) > 1.2) continue;
-      h.cd = 60; const n = ri(1, 2); p.herbs += n; log(p, `🌿 약초 ${n}개 채집 (보유 ${p.herbs}개)`, '#8fdc7a'); p.dirty = true; break;
+      h.cd = 60; const n = ri(1, 2); p.herbs += n; p.ach.herbsAll += n; checkAch(p); log(p, `🌿 약초 ${n}개 채집 (보유 ${p.herbs}개)`, '#8fdc7a'); p.dirty = true; break;
     }
   }
 }
@@ -304,6 +304,7 @@ function stepShrines() {
       if (p.dead > 0 || inTown(p) || Math.hypot(p.x - sh.x, p.y - sh.y) > 1.3) continue;
       const [key, nm, ds] = SHRINES[sh.k]; sh.cd = SHRINE_CD_SEC;
       if (key === 'life') { p.hp = p.maxhp; p.mp = p.maxmp; } else { p.buff = { k: key, t: SHRINE_BUFF_SEC }; recalc(p); }
+      p.ach.shrines++; checkAch(p);
       log(p, `✨ ${nm}: ${ds}${key === 'life' ? '' : ' (' + SHRINE_BUFF_SEC + '초)'}`, '#ffe08a'); events.push({ t: 'heal', x: p.x, y: p.y, k: 'hp' }); p.dirty = true; break;
     }
   }
@@ -322,6 +323,11 @@ const ACH = [
   { id: 'el10', n: '정예 사냥꾼', d: '정예 몬스터 10마리 처치', g: 300, ok: (p) => p.ach.elites >= 10 },
   { id: 'boss', n: '보스 슬레이어', d: '보스 처치', g: 500, ok: (p) => p.ach.bosses >= 1 },
   { id: 'lich', n: '얼음 군주 사냥꾼', d: '프로스트 리치 처치', g: 1500, ok: (p) => p.ach.liches >= 1 },
+  { id: 'rift1', n: '균열 수호자', d: '균열 1회 완료', g: 300, ok: (p) => p.ach.rifts >= 1 },
+  { id: 'rift5', n: '균열 지배자', d: '균열 5회 완료', g: 1000, ok: (p) => p.ach.rifts >= 5 },
+  { id: 'chest10', n: '보물 사냥꾼', d: '보물 상자 10개 열기', g: 400, ok: (p) => p.ach.chests >= 10 },
+  { id: 'shrine10', n: '제단의 축복', d: '제단 10번 사용', g: 400, ok: (p) => p.ach.shrines >= 10 },
+  { id: 'herb50', n: '약초꾼', d: '약초 50개 채집', g: 400, ok: (p) => p.ach.herbsAll >= 50 },
   { id: 'queen', n: '피의 여왕 처치', d: '블러드 퀸 처치', g: 1000, ok: (p) => p.ach.queens >= 1 },
   { id: 'frost', n: '얼어붙은 땅', d: '얼음 지대(마을에서 38칸 이상) 도달', g: 400, ok: (p) => p.ach.ice >= 1 },
   { id: 'rare', n: '반짝이는 보물', d: '희귀/유니크 장비 획득', g: 200, ok: (p) => p.ach.rares >= 1 },
@@ -405,8 +411,8 @@ function cleanStash(a) {
   return a.filter((it) => it && typeof it === 'object' && typeof it.name === 'string' && (it.type === 'gear' || it.type === 'potion')).slice(0, STASH_MAX).map((it) => { it.id = uid(); return it; });
 }
 function cleanAch(a) {
-  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
-  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
+  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, rifts: 0, chests: 0, shrines: 0, herbsAll: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
+  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'rifts', 'chests', 'shrines', 'herbsAll', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
   if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
   return o;
 }
