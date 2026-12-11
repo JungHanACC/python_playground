@@ -170,14 +170,15 @@ function spawnMonster(spot, forceType, variant) {
     type = d >= 38 ? (r < 0.35 ? 'demon' : r < 0.7 ? 'wraith' : r < 0.85 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.4 ? 'demon' : r < 0.58 ? 'wraith' : r < 0.74 ? 'archer' : r < 0.88 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
-  const lvl = type === 'boss' ? (variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0);
+  const lvl = type === 'boss' ? (variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
   m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) {
     m.affix = pick(['fast', 'vamp', 'boom']); m.name = `챔피언(${m.affix === 'fast' ? '신속' : m.affix === 'vamp' ? '흡혈' : '폭발'}) ` + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3;
     if (m.affix === 'fast') m.spd *= 1.35;
   }
-  if (variant) { m.variant = 1; m.name = 'Blood Queen'; m.maxhp = Math.round(m.maxhp * 1.5); m.dmg *= 1.25; m.xp = Math.round(m.xp * 1.5); }
+  if (variant === 2) { m.variant = 2; m.name = 'Frost Lich'; m.maxhp = Math.round(m.maxhp * 2); m.dmg *= 1.35; m.xp = Math.round(m.xp * 2); }
+  else if (variant) { m.variant = 1; m.name = 'Blood Queen'; m.maxhp = Math.round(m.maxhp * 1.5); m.dmg *= 1.25; m.xp = Math.round(m.xp * 1.5); }
   m.hp = m.maxhp; monsters.set(m.id, m); return m;
 }
 (function populate() {
@@ -188,6 +189,7 @@ function spawnMonster(spot, forceType, variant) {
   let far2 = reachable[0], fd2 = 0; // 2nd boss: far from town AND from the first boss
   for (const s of reachable) { const d = Math.hypot(s.x - TOWN.x, s.y - TOWN.y), d1 = Math.hypot(s.x - far.x, s.y - far.y); if (d > 30 && d1 > 35 && d + d1 > fd2) { fd2 = d + d1; far2 = s; } }
   spawnMonster(far2, 'boss', 1);
+  { let far3 = null, fd3 = 0; for (const s of reachable) { const d = Math.hypot(s.x - TOWN.x, s.y - TOWN.y), d1 = Math.hypot(s.x - far.x, s.y - far.y), d2 = Math.hypot(s.x - far2.x, s.y - far2.y); if (d >= 38 && d1 > 22 && d2 > 22 && d + d1 + d2 > fd3) { fd3 = d + d1 + d2; far3 = s; } } if (far3) spawnMonster(far3, 'boss', 2); }
   for (let i = 0; i < 3; i++) { let s; do { s = pick(reachable); } while (Math.hypot(s.x - TOWN.x, s.y - TOWN.y) < 24); spawnMonster(s, 'necro'); }
 })();
 
@@ -254,6 +256,7 @@ const ACH = [
   { id: 'k500', n: '학살자', d: '몬스터 500마리 처치', g: 600, ok: (p) => p.ach.kills >= 500 },
   { id: 'el10', n: '정예 사냥꾼', d: '정예 몬스터 10마리 처치', g: 300, ok: (p) => p.ach.elites >= 10 },
   { id: 'boss', n: '보스 슬레이어', d: '보스 처치', g: 500, ok: (p) => p.ach.bosses >= 1 },
+  { id: 'lich', n: '얼음 군주 사냥꾼', d: '프로스트 리치 처치', g: 1500, ok: (p) => p.ach.liches >= 1 },
   { id: 'queen', n: '피의 여왕 처치', d: '블러드 퀸 처치', g: 1000, ok: (p) => p.ach.queens >= 1 },
   { id: 'frost', n: '얼어붙은 땅', d: '얼음 지대(마을에서 38칸 이상) 도달', g: 400, ok: (p) => p.ach.ice >= 1 },
   { id: 'rare', n: '반짝이는 보물', d: '희귀/유니크 장비 획득', g: 200, ok: (p) => p.ach.rares >= 1 },
@@ -323,8 +326,8 @@ function cleanStash(a) {
   return a.filter((it) => it && typeof it === 'object' && typeof it.name === 'string' && (it.type === 'gear' || it.type === 'potion')).slice(0, STASH_MAX).map((it) => { it.id = uid(); return it; });
 }
 function cleanAch(a) {
-  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
-  for (const k of ['kills', 'elites', 'bosses', 'queens', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
+  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
+  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
   if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
   return o;
 }
@@ -458,7 +461,7 @@ function killMonster(m, p) {
   m.hit = m.hit || new Set(); m.hit.add(p.id); // everyone who helped (within range) shares the kill
   const team = [...m.hit].map((id) => players.get(id)).filter((q) => q && dist(q, m) < 22);
   for (const q of [...team]) for (const r of partyOf(q)) if (!team.includes(r) && !r.dead && !inTown(r) && dist(r, m) < 40) team.push(r); // party members share the kill if nearby
-  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant) q.ach.queens++; } checkAch(q); } }
+  for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant === 1) q.ach.queens++; if (m.variant === 2) q.ach.liches++; } checkAch(q); } }
   if (m.affix === 'boom') { events.push({ t: 'boom', x: m.x, y: m.y }); for (const q of players.values()) if (!q.dead && dist(q, m) < 3) hurtPlayer(q, m.dmg * 2, m); }
   const boss = m.type === 'boss';
   if (!m.minionOf && m.type !== 'goblin') { const now = Date.now(); p.streak = now - (p.streakAt || 0) < 6000 ? (p.streak | 0) + 1 : 1; p.streakAt = now; if (p.streak % 5 === 0) { const bonus = Math.max(1, Math.round(m.xp * 0.5 * Math.min(5, p.streak / 5))); gainXp(p, bonus); log(p, `🔥 ${p.streak}연속 처치! 보너스 경험치 +${bonus}`, '#ffaa33'); } }
@@ -659,7 +662,7 @@ setInterval(() => {
       p: [], m: [], d: [], pr: [], sh: [], ch: [], pt: [], ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, mt: q.mounted ? 1 : 0, g: q.guild || '', dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
-    for (const m of monsters.values()) if (near(m)) st.m.push({ id: m.id, ty: m.type, n: m.name, l: m.lvl, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, mh: m.maxhp, f: m.face, a: m.atk > 0 ? 1 : 0, sl: m.slow > 0 ? 1 : 0, aggro: m.target ? 1 : 0, e: m.elite ? 1 : 0, v: m.variant ? 1 : 0 });
+    for (const m of monsters.values()) if (near(m)) st.m.push({ id: m.id, ty: m.type, n: m.name, l: m.lvl, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, mh: m.maxhp, f: m.face, a: m.atk > 0 ? 1 : 0, sl: m.slow > 0 ? 1 : 0, aggro: m.target ? 1 : 0, e: m.elite ? 1 : 0, v: m.variant | 0 });
     for (const d of drops.values()) if (near(d)) st.d.push({ id: d.id, x: +d.x.toFixed(2), y: +d.y.toFixed(2), n: d.item.name, r: d.item.rarity, ty: d.item.type, sl: d.item.slot || d.item.kind || '' });
     for (const q of players.values()) if (q.pe && near(q.pe)) st.pt.push({ x: +q.pe.x.toFixed(2), y: +q.pe.y.toFixed(2), f: q.pe.f, a: q.pe.a > 0 ? 1 : 0 });
     for (const c of chests) if (c.cd <= 0 && near(c)) st.ch.push({ x: +c.x.toFixed(1), y: +c.y.toFixed(1) });

@@ -103,6 +103,7 @@ const Sprites = (() => {
   cache.wraith = cache.skeleton.map((cv) => { const t = tint(cv, 'rgba(90,150,255,0.6)'); const c = document.createElement('canvas'); c.width = t.width; c.height = t.height; const g = c.getContext('2d'); g.globalAlpha = 0.8; g.drawImage(t, 0, 0); return c; });
   cache.goblin = cache.fallen.map((cv) => tint(cv, 'rgba(255,205,40,0.65)'));
   cache.boss2 = cache.boss.map((cv) => tint(cv, 'rgba(150,40,220,0.55)'));
+  cache.boss3 = cache.boss.map((cv) => tint(cv, 'rgba(90,200,255,0.6)'));
   function humanFrames(hue, w, a = '', h = '') { const k = hue + '|' + w + '|' + a + '|' + h; return cache.human[k] || (cache.human[k] = makeSet((f) => human(hue, w, a, h, f))); }
 
   // ---- terrain ----

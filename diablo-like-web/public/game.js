@@ -365,7 +365,7 @@ const Snd = (() => {
   }
 
   // ---------- rendering ----------
-  const monImg = (m) => { const set = Sprites.mon[m.v ? 'boss2' : m.ty]; return set[m.f !== undefined ? (m.a ? 3 : m.mv ? 1 + (Math.floor(tNow * 8) % 2) : 0) : 0]; };
+  const monImg = (m) => { const set = Sprites.mon[m.v === 2 ? 'boss3' : m.v ? 'boss2' : m.ty]; return set[m.f !== undefined ? (m.a ? 3 : m.mv ? 1 + (Math.floor(tNow * 8) % 2) : 0) : 0]; };
   const dropKind = (d) => d.ty === 'gold' ? 'gold' : d.ty === 'potion' ? 'potion-' + d.sl : 'gear';
   function text(t, x, y, col, size = 8, align = 'center') {
     ctx.font = `bold ${size}px "Courier New", monospace`; ctx.textAlign = align;
