@@ -123,6 +123,8 @@ const RARE_NAMES = ['Doom Edge', 'Soul Reaver', 'Grim Visage', 'Dusk Bastion', '
 const SETS = {
   bone: { n: '뼈 군주', b2: { dmg: 8 }, b3: { dmg: 12, ls: 3 }, t2: '공격력 +8', t3: '공격력 +12, 흡혈 +3%' },
   abyss: { n: '심연', b2: { hp: 40 }, b3: { hp: 60, crit: 6 }, t2: '체력 +40', t3: '체력 +60, 치명타 +6%' },
+  frost: { n: '서리', b2: { mp: 40 }, b3: { mp: 50, def: 6 }, t2: '마나 +40', t3: '마나 +50, 방어력 +6' },
+  ember: { n: '불씨', b2: { crit: 4 }, b3: { crit: 6, dmg: 10 }, t2: '치명타 +4%', t3: '치명타 +6%, 공격력 +10' },
   ash: { n: '잿빛', b2: { def: 6 }, b3: { def: 8, mp: 30 }, t2: '방어력 +6', t3: '방어력 +8, 마나 +30' },
 };
 const SET_IDS = Object.keys(SETS);
