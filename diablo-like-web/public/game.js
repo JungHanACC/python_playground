@@ -280,7 +280,7 @@ const Snd = (() => {
   $('rank').onclick = () => { $('rank').style.display = 'none'; }; $('btnRank').onclick = () => send({ t: 'rank' });
   $('btnSellAll').onclick = () => send({ t: 'sellall' });
   $('btnTown').onclick = () => send({ t: 'town' }); $('btnBuyGear').onclick = () => send({ t: 'buygear' });
-  $('btnBuyHp').onclick = () => send({ t: 'buy', kind: 'hp' }); $('btnBuyMp').onclick = () => send({ t: 'buy', kind: 'mp' });
+  $('btnBuyHp').onclick = () => send({ t: 'buy', kind: 'hp' }); const buyN = (k, n) => { for (let i = 0; i < n; i++) send({ t: 'buy', kind: k }); }; $('btnBuyHp5').onclick = () => buyN('hp', 5); $('btnBuyMp5').onclick = () => buyN('mp', 5); $('btnBuyMp').onclick = () => send({ t: 'buy', kind: 'mp' });
   $('btnAtk').addEventListener('pointerdown', (e) => { e.preventDefault(); if (me.dead) return; let best = null, bd = 9; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } } if (best) { atkTarget = best.id; send({ t: 'attack', id: best.id }); } });
   // zone banner
   let curZone = -1;
