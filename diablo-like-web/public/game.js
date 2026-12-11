@@ -68,7 +68,7 @@ const Snd = (() => {
   let fx = [], parts = [], shake = 0, corpses = [], amb = [];
   const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
-  let touchMode = false, sellMode = false, stashMode = false, stash = [];
+  let wps = [], touchMode = false, sellMode = false, stashMode = false, stash = [];
   let mouse = { x: VW / 2, y: VH / 2 }, hover = null, holding = false, lastMoveSent = 0, selSkill = 1, atkTarget = 0;
   const SKCD = [0.45, 3, 1.6, 5], SKLV = [1, 3, 5, 7];
 
@@ -122,7 +122,7 @@ const Snd = (() => {
       case 's': onState(m); break;
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
       case 'trade': trade = m.end ? null : m; renderTrade(); break;
-      case 'inv': psets = m.sets || []; stash = m.stash || []; ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
+      case 'inv': if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'rank': showRank(m); break;
       case 'chat': addChat(m.from, m.text); if (m.id && players.get(m.id)) players.get(m.id).bubble = { text: m.text.length > 34 ? m.text.slice(0, 33) + '…' : m.text, until: performance.now() + 5000 }; break;
@@ -304,6 +304,8 @@ const Snd = (() => {
   $('trGold').onchange = () => send({ t: 'tradegold', gold: Math.max(0, parseInt($('trGold').value, 10) || 0) });
   $('trOk').onclick = () => { if (trade) send({ t: 'tradeok', ok: !trade.mine.ok }); };
   $('trCancel').onclick = () => send({ t: 'tradecancel' });
+  function renderWp() { const nm = { 2: '🌲 황무지', 3: '🔥 잿빛', 4: '❄ 얼음' }; const el = $('wprow'); el.innerHTML = '🌀 웨이포인트(마을에서): '; for (const z of [2, 3, 4]) { const b = document.createElement('button'); b.className = 'sb'; b.textContent = nm[z]; b.disabled = !wps.includes(z); b.onclick = () => send({ t: 'wp', z }); el.appendChild(b); } }
+  renderWp();
   $('btnStash').onclick = () => { stashMode = !stashMode; if (stashMode && sellMode) $('btnSell').click(); $('btnStash').style.background = stashMode ? '#1a4a2a' : ''; };
   $('btnSell').onclick = () => { sellMode = !sellMode; if (sellMode && stashMode) $('btnStash').click(); $('btnSell').style.background = sellMode ? '#6a2018' : ''; $('btnSell').textContent = sellMode ? '판매/버리기 모드 켜짐 (탭하면 판매)' : '판매/버리기 모드'; };
   $('pHp').onclick = () => send({ t: 'potion', kind: 'hp' }); $('pMp').onclick = () => send({ t: 'potion', kind: 'mp' });
