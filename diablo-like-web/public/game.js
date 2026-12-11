@@ -70,7 +70,7 @@ const Snd = (() => {
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
   let bossDots = [], meteors = [], rainA = 0, nightA = 0, bloodMoon = false, herbsV = [], pets = [], chs = [], shrs = [], hasMount = false, wps = [], touchMode = false, sellMode = false, stashMode = false, stash = [];
   let mouse = { x: VW / 2, y: VH / 2 }, hover = null, holding = false, lastMoveSent = 0, selSkill = 1, atkTarget = 0;
-  const SKCD = [0.45, 3, 1.6, 5], SKLV = [1, 3, 5, 7];
+  const SKCD = [0.45, 3, 1.6, 5, 7], SKLV = [1, 3, 5, 7, 10];
 
   const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   const S = (x, y) => [Math.round(VW / 2 + (x - y - cam.x + cam.y) * TW), Math.round(VH / 2 + (x + y - cam.x - cam.y) * TH)];
@@ -251,7 +251,7 @@ const Snd = (() => {
     const ar = $('achrows'); if (ar) { ar.textContent = ''; $('achc').textContent = ach.ids.length + '/' + achDefs.length + ' · 처치 ' + (ach.kills || 0);
       for (const a of achDefs) { const done = ach.ids.includes(a.id), r = document.createElement('div'); r.className = 'statrow'; r.style.opacity = done ? 1 : 0.5; const b = document.createElement('b'); b.style.width = '112px'; b.textContent = (done ? '🏆 ' : '🔒 ') + a.n; const i = document.createElement('i'); i.textContent = a.d + ' (+' + a.g + 'G)'; r.append(b, i); ar.append(r); } }
     const sk = $('skrows'); sk.textContent = ''; $('spts').textContent = pspts > 0 ? `남은 포인트 ${pspts}` : '';
-    for (const [n, ic, nm, ds] of [[1, '🔥', '파이어볼', '피해 +15%/레벨'], [2, '❄️', '프로스트 노바', '피해·범위 증가'], [3, '⚔️', '회전 베기', '피해·범위 증가'], [4, '✨', '순간이동', '거리↑ 쿨타임↓']]) {
+    for (const [n, ic, nm, ds] of [[1, '🔥', '파이어볼', '피해 +15%/레벨'], [2, '❄️', '프로스트 노바', '피해·범위 증가'], [3, '⚔️', '회전 베기', '피해·범위 증가'], [4, '✨', '순간이동', '거리↑ 쿨타임↓'], [5, '☄️', '유성 낙하 (Lv10)', '피해·범위 증가']]) {
       const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = ic + ' ' + nm; b.style.width = '104px'; const v = document.createElement('span'); v.textContent = 'Lv.' + (pskills[n] || 1) + (me.lvl < SKLV[n - 1] ? ` 🔒${SKLV[n - 1]}` : ''); v.style.width = '60px'; v.style.whiteSpace = 'nowrap'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
       if (pspts > 0 && (pskills[n] || 1) < 10) { const bt = document.createElement('button'); bt.textContent = '+'; bt.onclick = () => send({ t: 'skup', n }); r.appendChild(bt); } sk.appendChild(r);
     }
@@ -360,6 +360,7 @@ const Snd = (() => {
     if (e.key === 'Enter') { ci.style.display = 'block'; ci.focus(); e.preventDefault(); }
     else if (e.key >= '1' && e.key <= '3') { selSkill = +e.key; castAtMouse(selSkill); }
     else if (e.key === '6') { selSkill = 4; castAtMouse(4); }
+    else if (e.key === '7') { selSkill = 5; castAtMouse(5); }
     else if (e.key === '4') send({ t: 'potion', kind: 'hp' });
     else if (e.key === '5') send({ t: 'potion', kind: 'mp' });
     else if (e.key === 'i' || e.key === 'I') togglePanel();
