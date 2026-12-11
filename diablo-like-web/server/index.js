@@ -794,7 +794,7 @@ function killMonster(m, p) {
   if (m.type === 'goblin') { broadcastChat(null, `💰 ${p.name} 님이 보물 고블린을 잡았습니다!`); for (let i = 0; i < 6; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, { id: uid(), type: 'gold', amt: ri(40, 90) * Math.max(1, m.lvl), name: '골드', rarity: 'normal' }); for (let i = 0; i < 3; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(2, m.lvl + 2), i === 0 ? 'rare' : false, true)); }
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
   addDrop(m.x, m.y, { id: uid(), type: 'gold', amt: gold, name: gold + ' 골드', rarity: 'normal' });
-  const mfp = (p.mf | 0) + (p.diff ? 40 : 0), n = boss ? 4 : m.elite ? 2 : (rnd() < 0.28 * (1 + mfp / 100) ? 1 : 0);
+  const mfp = (p.mf | 0) + (p.diff ? 40 : 0) + (dist(m, TOWN) >= 43 ? 35 : 0) + (bloodMoon ? 25 : 0), n = boss ? 4 : m.elite ? 2 : (rnd() < 0.28 * (1 + mfp / 100) ? 1 : 0);
   for (let i = 0; i < n; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), boss ? 'unique' : false, m.elite, mfp));
   if (rnd() < 0.2) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
   if (rnd() < (boss ? 0.6 : m.elite ? 0.12 : 0.025)) addDrop(m.x + rnd() * 0.6, m.y + rnd() * 0.6, genRejuv(m.lvl));
