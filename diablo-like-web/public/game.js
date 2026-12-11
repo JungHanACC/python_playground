@@ -64,7 +64,7 @@ const Snd = (() => {
   const players = new Map(), monsters = new Map(); let drops = [], projs = [], projT = 0;
   let pstats = {}, ppts = 0, pskills = {}, pspts = 0;
   let trade = null, psets = [], achDefs = [], ach = { ids: [], kills: 0 };
-  let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, lastGold = 0, lastInvN = 0;
+  let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, pmf = 0, lastGold = 0, lastInvN = 0;
   let fx = [], parts = [], shake = 0, corpses = [], amb = [];
   const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
@@ -122,7 +122,7 @@ const Snd = (() => {
       case 's': onState(m); break;
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
       case 'trade': trade = m.end ? null : m; renderTrade(); break;
-      case 'inv': hasMount = !!m.mount; if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
+      case 'inv': hasMount = !!m.mount; if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pmf = m.mf | 0; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'rank': showRank(m); break;
       case 'chat': addChat(m.from, m.text); if (m.id && players.get(m.id)) players.get(m.id).bubble = { text: m.text.length > 34 ? m.text.slice(0, 33) + '…' : m.text, until: performance.now() + 5000 }; break;
@@ -199,7 +199,7 @@ const Snd = (() => {
   const SLOTN = { weapon: '무기', helm: '투구', armor: '갑옷', boots: '신발', ring: '반지' };
   const RCOL = { normal: '#e0e0e0', magic: '#7f9fff', rare: '#ffe066', unique: '#ff9a2a' };
   let tapSel = null;
-  const score = (it) => (it.dmg || 0) * 2 + (it.def || 0) * 1.5 + (it.hp || 0) / 5 + (it.mp || 0) / 8 + (it.crit || 0) * 1.5 + (it.ls || 0) * 2;
+  const score = (it) => (it.dmg || 0) * 2 + (it.def || 0) * 1.5 + (it.hp || 0) / 5 + (it.mp || 0) / 8 + (it.crit || 0) * 1.5 + (it.ls || 0) * 2 + (it.mf || 0) * 0.5;
   const isUpgrade = (it) => it && it.type === 'gear' && (!equip[it.slot] || score(it) > score(equip[it.slot]) + 0.5);
   function tipFor(it) {
     const t = $('tip'); t.textContent = '';
@@ -209,7 +209,7 @@ const Snd = (() => {
     else {
       add(SLOTN[it.slot] + ' · 아이템 레벨 ' + it.ilvl, '#998');
       const eq = equip[it.slot] && equip[it.slot] !== it ? equip[it.slot] : null;
-      for (const [k, nm, suf] of [['dmg', '공격력', ''], ['def', '방어력', ''], ['hp', '체력', ''], ['mp', '마나', ''], ['crit', '치명타 확률', '%'], ['ls', '생명력 흡수', '%']]) {
+      for (const [k, nm, suf] of [['dmg', '공격력', ''], ['def', '방어력', ''], ['hp', '체력', ''], ['mp', '마나', ''], ['crit', '치명타 확률', '%'], ['ls', '생명력 흡수', '%'], ['mf', '마법 발견', '%']]) {
         const v = it[k] || 0, o = eq ? (eq[k] || 0) : 0; if (!v && !o) continue;
         const d = document.createElement('div'); d.textContent = `${nm} +${v}${suf}`; d.style.color = '#9d9';
         if (eq && v !== o) { const c = document.createElement('span'); c.textContent = `  ${v > o ? '▲' : '▼'}${Math.abs(v - o)}`; c.style.color = v > o ? '#5f5' : '#f66'; d.appendChild(c); }
@@ -255,7 +255,7 @@ const Snd = (() => {
       const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = ic + ' ' + nm; b.style.width = '104px'; const v = document.createElement('span'); v.textContent = 'Lv.' + (pskills[n] || 1) + (me.lvl < SKLV[n - 1] ? ` 🔒${SKLV[n - 1]}` : ''); v.style.width = '60px'; v.style.whiteSpace = 'nowrap'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
       if (pspts > 0 && (pskills[n] || 1) < 10) { const bt = document.createElement('button'); bt.textContent = '+'; bt.onclick = () => send({ t: 'skup', n }); r.appendChild(bt); } sk.appendChild(r);
     }
-    $('stats').textContent = `공격력 ${pdmg} · 방어력 ${pdef} · 체력 ${me.maxhp} · 마나 ${me.maxmp} · 치명타 ${pcrit}% · 흡혈 ${pls}%` + psets.map((s) => `\n🧩 ${s.n} 세트 ${s.c}/3 — ${s.c >= 2 ? '✔' : '✘'}2세트: ${s.t2} · ${s.c >= 3 ? '✔' : '✘'}3세트: ${s.t3}`).join('');
+    $('stats').textContent = `공격력 ${pdmg} · 방어력 ${pdef} · 체력 ${me.maxhp} · 마나 ${me.maxmp} · 치명타 ${pcrit}% · 흡혈 ${pls}%` + (pmf ? ` · 마법발견 ${pmf}%` : '') + psets.map((s) => `\n🧩 ${s.n} 세트 ${s.c}/3 — ${s.c >= 2 ? '✔' : '✘'}2세트: ${s.t2} · ${s.c >= 3 ? '✔' : '✘'}3세트: ${s.t3}`).join('');
   }
   const inTown = (e) => Math.hypot(e.x - town.x, e.y - town.y) < town.r;
   const togglePanel = () => { const p = $('panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; document.body.classList.toggle('panelopen', p.style.display === 'block'); };
