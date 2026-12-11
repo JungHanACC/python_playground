@@ -185,7 +185,7 @@ const Snd = (() => {
     $('xpFill').style.width = (100 * me.xp / me.xpn) + '%';
     const mine = players.get(myId);
     const QN = { skeleton: '해골', zombie: '좀비', fallen: '타락한 자', archer: '뼈 궁수', any: '몬스터', demon: '피의 악마', necro: '강령술사', boss: '뼈의 군주' };
-    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명` + (me.df ? '  🔥악몽' : '') + (bloodMoon ? '  🌑×2' : '') + (me.hbn > 0 ? `  🌿${me.hbn}` : '') + (me.rs > 0 ? `\n💤 휴식 경험치 +${me.rs}` : '') + (me.bf ? `\n✨ ${{ power: '힘의 제단', haste: '신속의 제단', wisdom: '지혜의 제단' }[me.bf[0]] || ''} ${me.bf[1]}초` : '') + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
+    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}  ·  근처 ${players.size}명` + (me.df ? '  🔥악몽' : '') + (autoAtk ? '  ⚔' : '') + (bloodMoon ? '  🌑×2' : '') + (me.hbn > 0 ? `  🌿${me.hbn}` : '') + (me.rs > 0 ? `\n💤 휴식 경험치 +${me.rs}` : '') + (me.bf ? `\n✨ ${{ power: '힘의 제단', haste: '신속의 제단', wisdom: '지혜의 제단' }[me.bf[0]] || ''} ${me.bf[1]}초` : '') + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.querySelector('.cdm').style.height = Math.min(100, 100 * me.cd[i] / SKCD[i]) + '%'; el.classList.toggle('sel', selSkill === i + 1); });
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.style.opacity = me.lvl >= SKLV[i] ? 1 : 0.35; el.dataset.lock = me.lvl >= SKLV[i] ? '' : 'Lv' + SKLV[i]; });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
@@ -522,6 +522,9 @@ const Snd = (() => {
   }
   requestAnimationFrame(frame);
 
+  let autoAtk = false;
+  { const row = document.createElement('div'); row.style.cssText = 'margin-top:3px;display:flex;gap:3px;align-items:center'; row.append('⚔ '); const b = document.createElement('button'); b.className = 'sb'; b.id = 'btnAutoAtk'; b.textContent = '자동 공격: 꺼짐'; b.onclick = () => { autoAtk = !autoAtk; b.textContent = '자동 공격: ' + (autoAtk ? '켜짐' : '꺼짐'); b.style.background = autoAtk ? '#1a4a2a' : ''; addLog(autoAtk ? '자동 공격 켜짐 (근처 적을 자동으로 공격, 이동하면 해제 없이 계속)' : '자동 공격 꺼짐', '#9ad'); }; row.appendChild(b); $('cmdrow').prepend(row); }
+  setInterval(() => { if (!autoAtk || !joined || me.dead > 0 || inTown(me)) return; const cur = monsters.get(atkTarget); if (cur && Math.hypot(cur.x - me.x, cur.y - me.y) < 9) return; let best = null, bd = 7; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } } if (best) { atkTarget = best.id; send({ t: 'attack', id: best.id }); } }, 400);
   let autoPot = localStorage.getItem('dpo-autopot') === '1', lastPot = 0;
   $('btnAuto').classList.toggle('on', autoPot);
   $('btnAuto').onclick = () => { autoPot = !autoPot; localStorage.setItem('dpo-autopot', autoPot ? '1' : '0'); $('btnAuto').classList.toggle('on', autoPot); addLog(autoPot ? '자동 포션 켜짐 (체력 35% 미만 시)' : '자동 포션 꺼짐', '#9ad'); };
