@@ -46,6 +46,8 @@
   .it.normal { border-color:#777; } .it.magic { border-color:#5a78ee; box-shadow:inset 0 0 6px #3550c0; } .it.unique { border-color:#ff9a2a; box-shadow:inset 0 0 10px #a04a00; } .it.rare { border-color:#e8c840; box-shadow:inset 0 0 8px #a08000; }
   .it.empty { border-color:#2a2014; opacity:.5; font-size:10px; color:#6a5a3a; cursor:default; }
   #stats { white-space:pre-line; margin-top:6px; color:#c9b88a; line-height:1.5; }
+  body.trading #panel, body.trading.touch #panel { max-height:calc(100% - 480px); }
+  .trgrid { display:grid; grid-template-columns:repeat(6,1fr); gap:3px; min-height:44px; } .trgrid .it { width:auto; height:40px; font-size:18px; }
   #tip { position:fixed; pointer-events:none; background:#0d0905f2; border:2px solid var(--edge); padding:6px 8px; font-size:12px; line-height:1.45; display:none; z-index:50; max-width:230px; }
   #death { position:fixed; inset:0; background:#4a0000aa; display:none; align-items:center; justify-content:center; flex-direction:column; font-size:34px; color:#ff5050; text-shadow:2px 2px 4px #000; pointer-events:none; }
   #login { position:fixed; inset:0; background:radial-gradient(#2a1a0c,#050302); display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; z-index:100; }
@@ -141,6 +143,14 @@
   </div>
 </div>
 <div id="tip"></div>
+<div id="trade" style="display:none;position:fixed;bottom:84px;left:50%;transform:translateX(-50%);width:min(96vw,420px);background:#17110cf8;border:3px solid #d8b45a;padding:8px 10px;z-index:80;font-size:13px">
+  <div style="color:#ffd24a;margin-bottom:4px">🤝 <b id="trWith"></b> 님과 거래 <span style="color:#8a7a5a;font-size:11px">(아래 인벤토리의 아이템을 탭하면 올라갑니다)</span></div>
+  <div style="color:#9fd0ff;font-size:12px">내가 주는 것 <span id="trMyOk"></span></div><div id="trMine" class="trgrid"></div>
+  <div style="margin:3px 0">💰 <input id="trGold" type="number" min="0" value="0" style="width:90px;background:#0c0805;color:#ffd24a;border:1px solid #4a3a22;padding:3px;font:inherit"></div>
+  <div style="color:#9fd0ff;font-size:12px">받는 것 <span id="trTheirOk"></span></div><div id="trTheirs" class="trgrid"></div>
+  <div style="margin-top:3px;color:#ffd24a">💰 <span id="trTheirGold">0</span></div>
+  <div style="display:flex;gap:6px;margin-top:6px"><button id="trOk" class="sb" style="flex:1">✔ 확인</button><button id="trCancel" class="sb" style="flex:1">✖ 취소</button></div>
+</div>
 <div id="conn" style="display:none;position:fixed;top:0;left:0;right:0;background:#7a1c10;color:#fff;text-align:center;padding:6px;font-size:14px;z-index:60"></div>
 <div id="rank" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#17110cf5;border:3px solid var(--edge);padding:12px 16px;z-index:70;font-size:14px;line-height:1.6;max-width:90vw"></div>
 <div id="death"><div>당신은 죽었습니다</div><div style="font-size:18px" id="deathT"></div></div>
