@@ -22,7 +22,7 @@ const Snd = (() => {
       const a = ac.createOscillator(), b = ac.createOscillator(), fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 420;
       a.type = 'sawtooth'; b.type = 'triangle'; a.connect(fl); b.connect(fl); fl.connect(master); a.start(); b.start(); amb = { master, a, b };
     }
-    if (zone !== ambZone) { ambZone = zone; const root = [110, 98, 82, 65][Math.max(0, Math.min(3, zone))] || 110, t = ac.currentTime; amb.a.frequency.setTargetAtTime(root, t, 1.5); amb.b.frequency.setTargetAtTime(root * (zone >= 3 ? 1.0595 : 1.5), t, 1.5); }
+    if (zone !== ambZone) { ambZone = zone; const root = [110, 98, 82, 65, 147][Math.max(0, Math.min(4, zone))] || 110, t = ac.currentTime; amb.a.frequency.setTargetAtTime(root, t, 1.5); amb.b.frequency.setTargetAtTime(root * (zone === 3 ? 1.0595 : zone === 4 ? 1.335 : 1.5), t, 1.5); }
     amb.master.gain.setTargetAtTime(o.muted ? 0 : 0.03, ac.currentTime, 0.5);
   };
   o.pick = () => { if (ok('pick')) { tone(880, 0.08, 'triangle', 0.06); tone(1320, 0.1, 'triangle', 0.05, 0, 0.06); } };
@@ -115,7 +115,7 @@ const Snd = (() => {
         zone = new Uint8Array(W * H); variant = new Uint8Array(W * H);
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
           const d = Math.hypot(x + .5 - town.x, y + .5 - town.y);
-          zone[y * W + x] = d < town.r ? 0 : d < 20 ? 1 : d < 30 ? 2 : 3; variant[y * W + x] = Sprites.hash(x, y) % 3;
+          zone[y * W + x] = d < town.r ? 0 : d < 20 ? 1 : d < 30 ? 2 : d < 38 ? 3 : 4; variant[y * W + x] = Sprites.hash(x, y) % 3;
         }
         if ($('btnAtk') && matchMedia('(pointer:coarse)').matches) addLog('화면을 탭해 이동·공격하고, 아래 버튼으로 스킬을 쓰세요.', '#aaddff'); buildMini(); localStorage.setItem('dpo-name', $('nameIn').value.trim()); $('login').style.display = 'none'; break;
       }
@@ -395,10 +395,10 @@ const Snd = (() => {
     for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
       const [sx, sy] = S(x + .5, y + .5); if (sx < -40 || sx > VW + 40 || sy < -40 || sy > VH + 50) continue;
-      const i = y * W + x, t = tiles[i], zn = ['town', 'grass', 'dirt', 'ash'][zone[i]];
+      const i = y * W + x, t = tiles[i], zn = ['town', 'grass', 'dirt', 'ash', 'ice'][zone[i]];
       ctx.drawImage(Sprites.ground[zn][variant[i]], sx - 16, sy - 8);
       const hd = Sprites.hash(x * 7 + 3, y * 13 + 5);
-      if (!t && hd % 7 === 0 && (zone[i] !== 0 || hd % 14 === 0)) { const z = zone[i], list = z === 0 ? (hd % 3 === 0 ? Sprites.decor.crack : Sprites.decor.pebbles) : z === 1 ? (hd % 5 === 0 ? Sprites.decor.shroom : Sprites.decor.tuft) : z === 2 ? (hd % 4 === 0 ? Sprites.decor.bones : Sprites.decor.pebbles) : (hd % 3 === 0 ? Sprites.decor.bones : Sprites.decor.blood); const im = list[hd % list.length]; ctx.drawImage(im, sx - im.width / 2 + (hd % 9) - 4, sy - im.height / 2 + ((hd >> 4) % 5) - 2); }
+      if (!t && hd % 7 === 0 && (zone[i] !== 0 || hd % 14 === 0)) { const z = zone[i], list = z === 0 ? (hd % 3 === 0 ? Sprites.decor.crack : Sprites.decor.pebbles) : z === 1 ? (hd % 5 === 0 ? Sprites.decor.shroom : Sprites.decor.tuft) : z === 2 ? (hd % 4 === 0 ? Sprites.decor.bones : Sprites.decor.pebbles) : z === 4 ? (hd % 3 === 0 ? Sprites.decor.bones : Sprites.decor.pebbles) : (hd % 3 === 0 ? Sprites.decor.bones : Sprites.decor.blood); const im = list[hd % list.length]; ctx.drawImage(im, sx - im.width / 2 + (hd % 9) - 4, sy - im.height / 2 + ((hd >> 4) % 5) - 2); }
       if (t) objs.push({ d: x + y + 1, sx, sy, t, v: variant[i] });
     }
     // campfire base + drops (ground layer)
@@ -461,11 +461,11 @@ const Snd = (() => {
     // ambient motes: fireflies in the forest, dust on the wastes, embers in hell
     const az = zone[Math.min(H - 1, Math.max(0, Math.floor(cam.y))) * W + Math.min(W - 1, Math.max(0, Math.floor(cam.x)))];
     Snd.ambient(az);
-    if (az > 0 && amb.length < 26 && Math.random() < 0.5) amb.push({ x: cam.x + (Math.random() - .5) * 22, y: cam.y + (Math.random() - .5) * 22, z: Math.random() * 18 + 2, vx: (Math.random() - .5) * 0.5, vy: (Math.random() - .5) * 0.5, vz: az === 3 ? 6 + Math.random() * 8 : (Math.random() - .5) * 3, t: 0, life: 3 + Math.random() * 4, z0: az, ph: Math.random() * 6 });
+    if (az > 0 && amb.length < 26 && Math.random() < 0.5) amb.push({ x: cam.x + (Math.random() - .5) * 22, y: cam.y + (Math.random() - .5) * 22, z: Math.random() * 18 + 2, vx: (Math.random() - .5) * 0.5, vy: (Math.random() - .5) * 0.5, vz: az >= 3 ? 6 + Math.random() * 8 : (Math.random() - .5) * 3, t: 0, life: 3 + Math.random() * 4, z0: az, ph: Math.random() * 6 });
     for (let i = amb.length - 1; i >= 0; i--) {
       const a = amb[i]; a.t += dt; if (a.t > a.life || Math.hypot(a.x - cam.x, a.y - cam.y) > 16) { amb.splice(i, 1); continue; }
       a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt; const [sx, sy] = S(a.x, a.y), u = a.t / a.life, al = Math.sin(u * Math.PI) * (a.z0 === 1 ? 0.5 + 0.5 * Math.sin(tNow * 4 + a.ph) : 0.7);
-      ctx.globalAlpha = Math.max(0, al); ctx.fillStyle = a.z0 === 1 ? '#d8ff7a' : a.z0 === 2 ? '#d9c79a' : (a.ph > 3 ? '#ff7a2a' : '#8a8088'); ctx.fillRect(sx, sy - a.z, a.z0 === 1 ? 2 : 1, a.z0 === 1 ? 2 : 1); ctx.globalAlpha = 1;
+      ctx.globalAlpha = Math.max(0, al); ctx.fillStyle = a.z0 === 4 ? '#eaf6ff' : a.z0 === 1 ? '#d8ff7a' : a.z0 === 2 ? '#d9c79a' : (a.ph > 3 ? '#ff7a2a' : '#8a8088'); ctx.fillRect(sx, sy - a.z, a.z0 === 1 ? 2 : 1, a.z0 === 1 ? 2 : 1); ctx.globalAlpha = 1;
     }
     ctx.restore();
     // low-HP warning: pulsing red vignette (below 30% HP)

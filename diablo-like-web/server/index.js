@@ -167,10 +167,10 @@ function spawnMonster(spot, forceType, variant) {
   let type = forceType;
   if (!type) {
     const r = rnd();
-    type = d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.4 ? 'demon' : r < 0.58 ? 'wraith' : r < 0.74 ? 'archer' : r < 0.88 ? 'fallen' : 'zombie');
+    type = d >= 38 ? (r < 0.35 ? 'demon' : r < 0.7 ? 'wraith' : r < 0.85 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.4 ? 'demon' : r < 0.58 ? 'wraith' : r < 0.74 ? 'archer' : r < 0.88 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
-  const lvl = type === 'boss' ? (variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12);
+  const lvl = type === 'boss' ? (variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
   m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && type !== 'goblin' && lvl >= 3 && rnd() < 0.08;
   if (m.elite) {
@@ -214,6 +214,7 @@ const ACH = [
   { id: 'el10', n: '정예 사냥꾼', d: '정예 몬스터 10마리 처치', g: 300, ok: (p) => p.ach.elites >= 10 },
   { id: 'boss', n: '보스 슬레이어', d: '보스 처치', g: 500, ok: (p) => p.ach.bosses >= 1 },
   { id: 'queen', n: '피의 여왕 처치', d: '블러드 퀸 처치', g: 1000, ok: (p) => p.ach.queens >= 1 },
+  { id: 'frost', n: '얼어붙은 땅', d: '얼음 지대(마을에서 38칸 이상) 도달', g: 400, ok: (p) => p.ach.ice >= 1 },
   { id: 'rare', n: '반짝이는 보물', d: '희귀/유니크 장비 획득', g: 200, ok: (p) => p.ach.rares >= 1 },
   { id: 'l10', n: '숙련자', d: '레벨 10 달성', g: 200, ok: (p) => p.level >= 10 },
   { id: 'l20', n: '베테랑', d: '레벨 20 달성', g: 600, ok: (p) => p.level >= 20 },
@@ -266,8 +267,8 @@ function cleanStash(a) {
   return a.filter((it) => it && typeof it === 'object' && typeof it.name === 'string' && (it.type === 'gear' || it.type === 'potion')).slice(0, STASH_MAX).map((it) => { it.id = uid(); return it; });
 }
 function cleanAch(a) {
-  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
-  for (const k of ['kills', 'elites', 'bosses', 'queens', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
+  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, ice: 0, rares: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
+  for (const k of ['kills', 'elites', 'bosses', 'queens', 'ice', 'rares']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
   if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
   return o;
 }
@@ -430,6 +431,7 @@ function castSkill(p, n, tx, ty) {
 
 // ---------- tick ----------
 function stepPlayer(p) {
+  if (!p.ach.ice && p.dead <= 0 && dist(p, TOWN) >= 38) { p.ach.ice = 1; log(p, '❄ 얼음 지대에 들어섰습니다. 이곳의 몬스터는 훨씬 강합니다!', '#bfe6ff'); checkAch(p); }
   if (p.dead > 0) {
     p.dead -= DT;
     if (p.dead <= 0) { p.dead = 0; p.hp = Math.ceil(p.maxhp / 2); p.x = TOWN.x + rnd() * 2 - 1; p.y = TOWN.y + 1.5; p.path = null; sendInv(p); }

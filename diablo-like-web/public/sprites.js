@@ -126,6 +126,7 @@ const Sprites = (() => {
     grass: [0, 1, 2].map((v) => diamond(['#26391f', '#2b4022', '#223319'], '#3d5a2c', v)),
     dirt: [0, 1, 2].map((v) => diamond(['#4a3a28', '#51402c', '#443523'], '#6a5338', v)),
     ash: [0, 1, 2].map((v) => diamond(['#3a2a2c', '#40302f', '#33262a'], '#6a2a22', v)),
+    ice: [0, 1, 2].map((v) => diamond(['#8fa8bc', '#9ab2c6', '#839cb2'], '#d6e8f5', v)),
   };
   const tree = [0, 1, 2].map((v) => outline(mk(36, 48, (g) => {
     px(g, 16, 30, 4, 16, '#3a2415'); px(g, 15, 42, 6, 3, '#2a190e');
