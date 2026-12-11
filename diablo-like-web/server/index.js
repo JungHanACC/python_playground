@@ -163,7 +163,10 @@ function spawnMonster(spot, forceType, variant) {
   const lvl = type === 'boss' ? (variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12);
   const m = { id: uid(), type, name: def.name, lvl, x: spot.x, y: spot.y, home: { x: spot.x, y: spot.y }, hp: 0, maxhp: Math.round(def.hp * (1 + 0.28 * (lvl - 1))), dmg: def.dmg * (1 + 0.18 * (lvl - 1)), spd: def.spd, xp: Math.round(def.xp * (1 + 0.3 * (lvl - 1))), cd: 0, acd: def.cd, target: null, slow: 0, path: null, repath: 0, wander: 0, wx: 0, wy: 0, atk: 0, face: 1 };
   m.ranged = !!def.ranged; m.sumcd = 4; m.minionOf = 0; m.elite = type !== 'boss' && lvl >= 3 && rnd() < 0.08;
-  if (m.elite) { m.name = '챔피언 ' + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3; }
+  if (m.elite) {
+    m.affix = pick(['fast', 'vamp', 'boom']); m.name = `챔피언(${m.affix === 'fast' ? '신속' : m.affix === 'vamp' ? '흡혈' : '폭발'}) ` + m.name; m.maxhp *= 2.5; m.dmg *= 1.4; m.xp *= 3;
+    if (m.affix === 'fast') m.spd *= 1.35;
+  }
   if (variant) { m.variant = 1; m.name = 'Blood Queen'; m.maxhp = Math.round(m.maxhp * 1.5); m.dmg *= 1.25; m.xp = Math.round(m.xp * 1.5); }
   m.hp = m.maxhp; monsters.set(m.id, m); return m;
 }
@@ -270,6 +273,7 @@ function hurtPlayer(p, raw, m) {
   if (p.dead || inTown(p)) return;
   const dmg = Math.max(1, Math.round(raw * (1 - p.def / (p.def + 30 + m.lvl * 8)) * (0.85 + rnd() * 0.3)));
   p.hp -= dmg; events.push({ t: 'dmg', x: p.x, y: p.y, v: dmg, k: 'p' });
+  if (m.affix === 'vamp') { m.hp = Math.min(m.maxhp, m.hp + dmg * 0.4); events.push({ t: 'heal', x: m.x, y: m.y, k: 'hp' }); }
   if (p.recall > 0) { p.recall = 0; log(p, '피격으로 귀환이 취소되었습니다.', '#ff8855'); }
   if (p.hp <= 0) {
     p.hp = 0; p.dead = 3; p.order = null; p.path = null;
@@ -291,6 +295,7 @@ function killMonster(m, p) {
   m.hit = m.hit || new Set(); m.hit.add(p.id); // everyone who helped (within range) shares the kill
   const team = [...m.hit].map((id) => players.get(id)).filter((q) => q && dist(q, m) < 22);
   for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant) q.ach.queens++; } checkAch(q); } }
+  if (m.affix === 'boom') { events.push({ t: 'boom', x: m.x, y: m.y }); for (const q of players.values()) if (!q.dead && dist(q, m) < 3) hurtPlayer(q, m.dmg * 2, m); }
   const boss = m.type === 'boss';
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
   addDrop(m.x, m.y, { id: uid(), type: 'gold', amt: gold, name: gold + ' 골드', rarity: 'normal' });
