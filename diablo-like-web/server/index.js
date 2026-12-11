@@ -300,11 +300,39 @@ function hurtMonster(m, dmg, p, crit) {
   if (!m.target) m.target = p.id;
   if (m.hp <= 0) killMonster(m, p);
 }
+// ---------- parties (chat commands: /파티 이름, /수락, /탈퇴) ----------
+const PARTY_MAX = 4;
+const partyOf = (p) => p.party ? [...p.party].map((id) => players.get(id)).filter(Boolean) : [];
+function leaveParty(p, quiet) {
+  if (!p.party) return; const set = p.party; set.delete(p.id); p.party = null;
+  for (const id of set) { const q = players.get(id); if (q) { if (set.size < 2) q.party = null; if (!quiet) log(q, `${p.name} 님이 파티를 떠났습니다.` + (set.size < 2 ? ' (파티 해산)' : ''), '#9fd0ff'); } }
+  if (set.size < 2) set.clear();
+}
+function partyCmd(p, text) {
+  const [cmd, ...rest] = text.slice(1).trim().split(/\s+/), arg = rest.join(' ');
+  if (cmd === '파티' && arg) {
+    const t = [...players.values()].find((q) => q.name === arg);
+    if (!t || t === p) { log(p, '그런 접속자가 없습니다.', '#ff8855'); return; }
+    if (t.party && p.party === t.party) { log(p, '이미 같은 파티입니다.', '#ff8855'); return; }
+    if (t.party) { log(p, '상대가 이미 다른 파티에 있습니다.', '#ff8855'); return; }
+    if (p.party && p.party.size >= PARTY_MAX) { log(p, `파티는 최대 ${PARTY_MAX}명입니다.`, '#ff8855'); return; }
+    t.invite = { from: p.id, until: Date.now() + 30000 }; log(p, `${t.name} 님에게 파티 초대를 보냈습니다.`, '#9fd0ff'); log(t, `${p.name} 님이 파티에 초대했습니다. 채팅에 /수락 을 입력하세요. (30초)`, '#ffd24a');
+  } else if (cmd === '수락') {
+    const inv = p.invite, from = inv && inv.until > Date.now() ? players.get(inv.from) : null; p.invite = null;
+    if (!from) { log(p, '유효한 초대가 없습니다.', '#ff8855'); return; }
+    if (!from.party) { from.party = new Set([from.id]); }
+    if (from.party.size >= PARTY_MAX) { log(p, '파티가 가득 찼습니다.', '#ff8855'); return; }
+    for (const q of partyOf(from)) log(q, `${p.name} 님이 파티에 참가했습니다.`, '#9fd0ff');
+    from.party.add(p.id); p.party = from.party; log(p, '파티에 참가했습니다. 파티원이 처치한 몬스터의 경험치도 함께 받습니다.', '#9fd0ff');
+  } else if (cmd === '탈퇴') { if (!p.party) log(p, '파티가 없습니다.', '#ff8855'); else { leaveParty(p); log(p, '파티를 떠났습니다.', '#9fd0ff'); } }
+  else log(p, '파티 명령: /파티 이름 (초대) · /수락 · /탈퇴', '#9fd0ff');
+}
 function killMonster(m, p) {
   monsters.delete(m.id);
   events.push({ t: 'die', x: m.x, y: m.y, type: m.type });
   m.hit = m.hit || new Set(); m.hit.add(p.id); // everyone who helped (within range) shares the kill
   const team = [...m.hit].map((id) => players.get(id)).filter((q) => q && dist(q, m) < 22);
+  for (const q of [...team]) for (const r of partyOf(q)) if (!team.includes(r) && !r.dead && !inTown(r) && dist(r, m) < 40) team.push(r); // party members share the kill if nearby
   for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant) q.ach.queens++; } checkAch(q); } }
   if (m.affix === 'boom') { events.push({ t: 'boom', x: m.x, y: m.y }); for (const q of players.values()) if (!q.dead && dist(q, m) < 3) hurtPlayer(q, m.dmg * 2, m); }
   const boss = m.type === 'boss';
@@ -495,7 +523,7 @@ setInterval(() => {
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
       t: 's', tick: tickN,
-      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
+      me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
@@ -594,12 +622,12 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
+      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
     clearInterval(rl);
-    if (p && players.get(p.id) === p) { savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
+    if (p && players.get(p.id) === p) { leaveParty(p); savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
   });
   ws.on('error', () => {});
 });
