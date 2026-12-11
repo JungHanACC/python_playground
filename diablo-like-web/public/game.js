@@ -68,7 +68,7 @@ const Snd = (() => {
   let fx = [], parts = [], shake = 0, corpses = [], amb = [];
   const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
-  let rainA = 0, nightA = 0, bloodMoon = false, herbsV = [], pets = [], chs = [], shrs = [], hasMount = false, wps = [], touchMode = false, sellMode = false, stashMode = false, stash = [];
+  let meteors = [], rainA = 0, nightA = 0, bloodMoon = false, herbsV = [], pets = [], chs = [], shrs = [], hasMount = false, wps = [], touchMode = false, sellMode = false, stashMode = false, stash = [];
   let mouse = { x: VW / 2, y: VH / 2 }, hover = null, holding = false, lastMoveSent = 0, selSkill = 1, atkTarget = 0;
   const SKCD = [0.45, 3, 1.6, 5], SKLV = [1, 3, 5, 7];
 
@@ -136,7 +136,7 @@ const Snd = (() => {
     seen.clear();
     for (const q of m.m) { seen.add(q.id); let o = monsters.get(q.id); if (!o) { o = { dx: q.x, dy: q.y, pdx: q.x, pdy: q.y, mv: 0 }; monsters.set(q.id, o); } Object.assign(o, q); }
     for (const id of monsters.keys()) if (!seen.has(id)) monsters.delete(id);
-    drops = m.d; shrs = m.sh || []; chs = m.ch || []; pets = m.pt || []; herbsV = m.hb || []; projs = m.pr; projT = performance.now();
+    drops = m.d; shrs = m.sh || []; chs = m.ch || []; pets = m.pt || []; herbsV = m.hb || []; meteors = m.mz || []; projs = m.pr; projT = performance.now();
     for (const e of m.ev) onEvent(e);
     if (monsters.size && [...monsters.values()].some((q) => q.aggro)) hint('fight', '몬스터를 탭하면 공격합니다. 아래 스킬 버튼도 써 보세요!');
     if (drops.length) hint('loot', '바닥의 아이템을 탭하면 주울 수 있습니다. (골드는 가까이 가면 자동)');
@@ -531,6 +531,7 @@ const Snd = (() => {
     if (!miniBase) return;
     mg.clearRect(0, 0, 80, 80); mg.drawImage(miniBase, 0, 0);
     mg.fillStyle = '#ff3030'; for (const m of monsters.values()) mg.fillRect(Math.floor(m.x), Math.floor(m.y), m.ty === 'boss' ? 3 : 1, m.ty === 'boss' ? 3 : 1);
+    mg.fillStyle = '#ffe14a'; for (const [mx, my] of meteors) mg.fillRect(mx - 1, my - 1, 3, 3);
     mg.fillStyle = '#5ac8ff'; for (const p of players.values()) if (p.id !== myId) mg.fillRect(Math.floor(p.x) - 1, Math.floor(p.y) - 1, 3, 3);
     mg.fillStyle = '#ffd24a'; mg.fillRect(Math.floor(me.x) - 1, Math.floor(me.y) - 1, 3, 3);
   }
