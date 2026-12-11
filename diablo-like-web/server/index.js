@@ -205,6 +205,20 @@ const SHRINES = [['power', '힘의 제단', '공격력 +40%'], ['haste', '신속
 const SHRINE_BUFF_SEC = 45, SHRINE_CD_SEC = +process.env.SHRINE_CD_SEC || 90;
 const shrines = [];
 for (let i = 0; i < 8; i++) { const sp = pick(reachable); shrines.push({ id: 'sh' + i, x: sp.x, y: sp.y, k: i % 4, cd: 0 }); }
+const chests = [];
+for (let i = 0; i < 10; i++) { const sp = pick(reachable); chests.push({ x: sp.x, y: sp.y, cd: 0 }); }
+function stepChests() {
+  for (const c of chests) {
+    if (c.cd > 0) { c.cd -= DT; if (c.cd <= 0) { const sp = pick(reachable); c.x = sp.x; c.y = sp.y; c.cd = 0; } continue; }
+    for (const p of players.values()) {
+      if (p.dead > 0 || inTown(p) || Math.hypot(p.x - c.x, p.y - c.y) > 1.3) continue;
+      c.cd = 120; const lv = Math.max(1, Math.min(12, 1 + Math.floor((dist(c, TOWN) - TOWN_R - 3) / 5)) + (dist(c, TOWN) >= 38 ? 3 : 0));
+      const n = ri(1, 2); for (let i = 0; i < n; i++) addDrop(c.x + rnd() - .5, c.y + rnd() - .5, genItem(lv, rnd() < 0.15 ? 'rare' : false, true, p.mf | 0));
+      const g = ri(8, 16) * lv; addDrop(c.x, c.y + .5, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' });
+      log(p, '📦 보물 상자를 열었습니다!', '#ffd24a'); events.push({ t: 'heal', x: c.x, y: c.y, k: 'mp' }); break;
+    }
+  }
+}
 function stepShrines() {
   for (const sh of shrines) {
     if (sh.cd > 0) { sh.cd -= DT; if (sh.cd <= 0) { const sp = pick(reachable); sh.x = sp.x; sh.y = sp.y; sh.k = ri(0, 3); sh.cd = 0; } continue; }
@@ -606,7 +620,7 @@ setInterval(() => {
   const t0 = process.hrtime.bigint();
   tickN++;
   for (const p of players.values()) stepPlayer(p);
-  stepShrines();
+  stepShrines(); stepChests();
   for (const m of [...monsters.values()]) stepMonster(m);
   stepProjectiles();
   for (const [id, d] of drops) { d.ttl -= DT; if (d.ttl <= 0) drops.delete(id); }
@@ -620,11 +634,12 @@ setInterval(() => {
     const st = {
       t: 's', tick: tickN,
       me: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
-      p: [], m: [], d: [], pr: [], sh: [], ev: ev.filter(near),
+      p: [], m: [], d: [], pr: [], sh: [], ch: [], ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, mt: q.mounted ? 1 : 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
     for (const m of monsters.values()) if (near(m)) st.m.push({ id: m.id, ty: m.type, n: m.name, l: m.lvl, x: +m.x.toFixed(2), y: +m.y.toFixed(2), hp: m.hp, mh: m.maxhp, f: m.face, a: m.atk > 0 ? 1 : 0, sl: m.slow > 0 ? 1 : 0, aggro: m.target ? 1 : 0, e: m.elite ? 1 : 0, v: m.variant ? 1 : 0 });
     for (const d of drops.values()) if (near(d)) st.d.push({ id: d.id, x: +d.x.toFixed(2), y: +d.y.toFixed(2), n: d.item.name, r: d.item.rarity, ty: d.item.type, sl: d.item.slot || d.item.kind || '' });
+    for (const c of chests) if (c.cd <= 0 && near(c)) st.ch.push({ x: +c.x.toFixed(1), y: +c.y.toFixed(1) });
     for (const sh of shrines) if (sh.cd <= 0 && near(sh)) st.sh.push({ x: +sh.x.toFixed(1), y: +sh.y.toFixed(1), k: sh.k });
     for (const pr of projectiles) if (near(pr)) st.pr.push({ x: +pr.x.toFixed(2), y: +pr.y.toFixed(2), vx: pr.vx, vy: pr.vy, h: pr.hostile ? 1 : 0 });
     send(p, st);
