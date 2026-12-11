@@ -331,7 +331,7 @@ function stepShrines() {
 // ---------- players ----------
 const skillPoints = (p) => (p.level - 1) - [1, 2, 3, 4].reduce((a, k) => a + p.skills[k] - 1, 0);
 const statPoints = (p) => (p.level - 1) * 5 - p.stats.str - p.stats.dex - p.stats.vit - p.stats.ene;
-const QUESTS = [['skeleton', 8], ['zombie', 8], ['fallen', 10], ['archer', 6], ['any', 30], ['demon', 8], ['necro', 2], ['boss', 1]];
+const QUESTS = [['skeleton', 8], ['zombie', 8], ['fallen', 10], ['archer', 6], ['any', 30], ['demon', 8], ['necro', 2], ['boss', 1], ['imp', 10], ['ogre', 5], ['wraith', 8], ['necro', 3]];
 const questOf = (p) => { const [ty, n] = QUESTS[p.quest.i % QUESTS.length]; return { ty, n: Math.ceil(n * (1 + 0.5 * Math.floor(p.quest.i / QUESTS.length))) }; };
 // ---------- achievements ----------
 const ACH = [
