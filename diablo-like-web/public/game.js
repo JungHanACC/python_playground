@@ -122,7 +122,7 @@ const Snd = (() => {
       case 's': onState(m); break;
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
       case 'trade': trade = m.end ? null : m; renderTrade(); break;
-      case 'inv': hasMount = !!m.mount; if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pmf = m.mf | 0; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
+      case 'inv': hasMount = !!m.mount; if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; stashCap = 30 + 6 * (m.sx | 0); ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pmf = m.mf | 0; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(m.text, m.color); break;
       case 'rank': showRank(m); break;
       case 'chat': addChat(m.from, m.text); if (m.bub && players.get(m.bub.id)) players.get(m.bub.id).bubble = { text: m.bub.text, until: performance.now() + 3500 }; if (m.id && players.get(m.id)) players.get(m.id).bubble = { text: m.text.length > 34 ? m.text.slice(0, 33) + '…' : m.text, until: performance.now() + 5000 }; break;
@@ -247,7 +247,7 @@ const Snd = (() => {
       const r = document.createElement('div'); r.className = 'statrow'; const b = document.createElement('b'); b.textContent = nm; const v = document.createElement('span'); v.textContent = pstats[k] || 0; v.style.width = '28px'; const i = document.createElement('i'); i.textContent = ds; r.append(b, v, i);
       if (ppts > 0) { const bt = document.createElement('button'); bt.textContent = '+'; bt.onclick = () => send({ t: 'stat', k }); r.appendChild(bt); } sr.appendChild(r);
     }
-    const st = $('stash'); if (st) { st.textContent = ''; $('stashc').textContent = stash.length + '/30'; for (let i = 0; i < Math.max(6, Math.min(30, stash.length + (stash.length % 6 ? 6 - stash.length % 6 : 0))); i++) { const it = stash[i]; const el = itemEl(it, () => send({ t: 'unstash', idx: i })); if (!it) el.textContent = ''; st.appendChild(el); } }
+    const st = $('stash'); if (st) { st.textContent = ''; $('stashc').textContent = stash.length + '/' + stashCap; for (let i = 0; i < Math.max(6, Math.min(stashCap, stash.length + (stash.length % 6 ? 6 - stash.length % 6 : 0))); i++) { const it = stash[i]; const el = itemEl(it, () => send({ t: 'unstash', idx: i })); if (!it) el.textContent = ''; st.appendChild(el); } }
     const ar = $('achrows'); if (ar) { ar.textContent = ''; $('achc').textContent = ach.ids.length + '/' + achDefs.length + ' · 처치 ' + (ach.kills || 0);
       for (const a of achDefs) { const done = ach.ids.includes(a.id), r = document.createElement('div'); r.className = 'statrow'; r.style.opacity = done ? 1 : 0.5; const b = document.createElement('b'); b.style.width = '112px'; b.textContent = (done ? '🏆 ' : '🔒 ') + a.n; const i = document.createElement('i'); i.textContent = a.d + ' (+' + a.g + 'G)'; r.append(b, i); ar.append(r); } }
     const sk = $('skrows'); sk.textContent = ''; $('spts').textContent = pspts > 0 ? `남은 포인트 ${pspts}` : '';
@@ -308,7 +308,7 @@ const Snd = (() => {
   { const slots = ['무기', '투구', '갑옷', '신발', '반지'];
     const TABS = [
       ['ℹ️정보', [['새 소식', '/새소식'], ['도움말', '/도움말'], ['내 정보', '/정보'], ['통계', '/통계'], ['랭킹', '/랭킹'], ['처치랭킹', '/랭킹 처치'], ['위치', '/위치'], ['이벤트', '/이벤트'], ['특성', '/특성'], ['칭호', '/칭호'], ['다른 사람 정보', '/정보 ', '플레이어 이름']]],
-      ['🏘마을', [['낚시', '/낚시'], ['영약', '/영약'], ['가방 정렬', '/정렬'], ['일반 장비 판매', '/정리 일반'], ['마법 이하 판매', '/정리 마법'], ['능력치 초기화', '/초기화'], ['초기화 확인', '/초기화 확인'], ['스킬 초기화', '/스킬초기화'], ['스킬 초기화 확인', '/스킬초기화 확인'], ['탈것 강화', '/탈것강화'], ['난이도 보통', '/난이도 보통'], ['난이도 악몽', '/난이도 악몽']]],
+      ['🏘마을', [['낚시', '/낚시'], ['영약', '/영약'], ['가방 정렬', '/정렬'], ['일반 장비 판매', '/정리 일반'], ['마법 이하 판매', '/정리 마법'], ['능력치 초기화', '/초기화'], ['초기화 확인', '/초기화 확인'], ['스킬 초기화', '/스킬초기화'], ['스킬 초기화 확인', '/스킬초기화 확인'], ['창고 확장', '/창고확장'], ['창고 확장 확인', '/창고확장 확인'], ['탈것 강화', '/탈것강화'], ['난이도 보통', '/난이도 보통'], ['난이도 악몽', '/난이도 악몽']]],
       ['⚔전투', [['자동물약', '/자동물약'], ['균열 열기', '/균열'], ['조제 1', '/조제 1'], ['조제 3', '/조제 3']].concat(slots.map((s) => ['강화 ' + s, '/강화 ' + s]))],
       ['⚗합성', slots.map((s) => ['합성 ' + s, '/합성 ' + s])],
       ['💰금융', [['잔액', '/잔액'], ['저금', '/저금 ', '저금할 금액 (또는 전부)'], ['출금', '/출금 ', '출금할 금액 (또는 전부)'], ['송금', '/송금 ', '받는 사람 이름과 금액 (예: 철수 500)'], ['내기 신청', '/내기 ', '상대 이름과 금액 (예: 철수 300)'], ['내기 수락', '/내기수락'], ['거래 신청', '/거래 ', '거래할 플레이어 이름'], ['거래 수락', '/거래수락']]],
