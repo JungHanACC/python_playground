@@ -243,6 +243,39 @@ function stepPet(p) {
   p.petCd -= DT;
   if (tgt && bd < 1.8 && p.petCd <= 0) { p.petCd = 1.1; e.a = 0.3; hurtMonster(tgt, Math.max(1, Math.round(p.dmg * 0.45)), p, false); }
 }
+// rift: a timed pack of monsters near town; clear them all for a reward
+const rifts = new Map(); const RIFT_SEC = 150, RIFT_COOLDOWN = (+process.env.RIFT_CD_SEC || 300) * 1000;
+function riftCmd(p) {
+  if (!inTown(p)) return log(p, '균열은 마을 안에서 열 수 있습니다.', '#ff8855');
+  if ([...rifts.values()].some((r) => r.owner === p.id)) return log(p, '이미 열린 균열이 있습니다.', '#ff8855');
+  const wait = (p.riftAt || 0) + RIFT_COOLDOWN - Date.now(); if (wait > 0) return log(p, `균열은 ${Math.ceil(wait / 1000)}초 뒤에 다시 열 수 있습니다.`, '#ff8855');
+  const spots = reachable.filter((s) => { const d = dist(s, TOWN); return d > TOWN_R + 4 && d < TOWN_R + 12; }); if (!spots.length) return log(p, '균열을 열 장소가 없습니다.', '#ff8855');
+  p.riftAt = Date.now(); const L = clamp(p.level, 3, 40), c = pick(spots), ids = new Set();
+  for (let i = 0; i < 10; i++) {
+    let sp = { x: c.x + rnd() * 4 - 2, y: c.y + rnd() * 4 - 2 }; if (solid(sp.x, sp.y)) sp = c;
+    const m = spawnMonster(sp, pick(['skeleton', 'zombie', 'fallen', 'archer', 'wraith', 'demon']));
+    const def = MDEF[m.type]; m.lvl = L; m.maxhp = Math.round(def.hp * (1 + 0.28 * (L - 1)) * 1.4); m.hp = m.maxhp; m.dmg = def.dmg * (1 + 0.18 * (L - 1)); m.xp = Math.round(def.xp * (1 + 0.3 * (L - 1)) * 1.5); m.rift = true; m.name = '균열의 ' + m.name; m.elite = 0;
+    ids.add(m.id);
+  }
+  const rid = uid(); rifts.set(rid, { owner: p.id, ids, until: Date.now() + RIFT_SEC * 1000, L });
+  const dx = c.x - TOWN.x, dy = c.y - TOWN.y, dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? '동쪽' : '서쪽') : (dy > 0 ? '남쪽' : '북쪽');
+  broadcastChat(null, `🌀 ${p.name} 님이 균열을 열었습니다! 마을 ${dir} ${Math.round(dist(c, TOWN))}칸, ${RIFT_SEC}초 안에 몬스터 10마리를 모두 처치하세요.`);
+}
+function riftKill(m, p, team) {
+  for (const [rid, r] of rifts) {
+    if (!r.ids.delete(m.id) || r.ids.size > 0) continue;
+    rifts.delete(rid); const gold = 100 * r.L;
+    for (const q of team) { q.gold += gold; gainRep(q, 20); for (let i = 0; i < 2; i++) { if (q.inv.length < INV_MAX) q.inv.push(genItem(r.L, 'rare', true, q.mf | 0)); } log(q, `🌀 균열 완료! 골드 +${gold}, 희귀 장비 2개, 명성 +20`, '#ffd24a'); q.dirty = true; savePlayer(q); sendInv(q); }
+    broadcastChat(null, `🌀 균열이 닫혔습니다! ${p.name} 님이 마지막 몬스터를 처치했습니다.`);
+  }
+}
+function stepRifts() {
+  const now = Date.now();
+  for (const [rid, r] of rifts) if (now > r.until) {
+    for (const id of r.ids) monsters.delete(id); rifts.delete(rid);
+    const o = players.get(r.owner); if (o) log(o, '🌀 시간이 지나 균열이 닫혔습니다. (실패)', '#ff8855');
+  }
+}
 const herbs = [];
 for (let i = 0; i < 14; i++) { const sp = pick(reachable); herbs.push({ x: sp.x, y: sp.y, cd: 0 }); }
 function stepHerbs() {
@@ -558,6 +591,7 @@ function killMonster(m, p) {
   for (let i = 0; i < n; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), boss ? 'unique' : false, m.elite, mfp));
   if (rnd() < 0.2) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
+  if (m.rift) { riftKill(m, p, team); return; }
   if (m.minionOf || m.type === 'goblin') return;
   setTimeout(() => { const s = boss || m.type === 'necro' ? m.home : pick(reachable); spawnMonster(s, boss ? 'boss' : m.type === 'necro' ? 'necro' : undefined, boss ? m.variant : 0); }, boss ? 120000 : m.type === 'necro' ? 60000 : 18000);
 }
@@ -732,7 +766,7 @@ setInterval(() => {
   tickN++;
   for (const p of players.values()) stepPlayer(p);
   for (const p of players.values()) stepPet(p);
-  stepShrines(); stepChests(); stepHerbs();
+  stepShrines(); stepChests(); stepHerbs(); if (tickN % 10 === 0) stepRifts();
   for (const m of [...monsters.values()]) stepMonster(m);
   stepProjectiles();
   for (const [id, d] of drops) { d.ttl -= DT; if (d.ttl <= 0) drops.delete(id); }
@@ -853,7 +887,7 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '도움말' || c0 === '도움') helpCmd(p); else if (c0 === '조제') brewCmd(p, r0.join(' ')); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
+      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '도움말' || c0 === '도움') helpCmd(p); else if (c0 === '균열') riftCmd(p); else if (c0 === '조제') brewCmd(p, r0.join(' ')); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
