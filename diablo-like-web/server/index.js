@@ -392,7 +392,7 @@ function talentCmd(p, rest) {
 }
 function recalc(p) {
   const st = p.stats; let dmg = 4 + p.level * 1.8 + st.str * 0.8, def = 1 + p.level + Math.floor(st.dex * 0.5), hp = 80 + p.level * 14 + st.vit * 5, mp = 30 + p.level * 5 + st.ene * 3;
-  for (const s of SLOTS) { const it = p.equip[s]; if (it) { dmg += it.dmg; def += it.def; hp += it.hp; mp += it.mp; } }
+  for (const s of SLOTS) { const it = p.equip[s]; if (it) { const u = 1 + 0.1 * (it.up | 0); dmg += it.dmg * u; def += it.def * u; hp += it.hp * u; mp += it.mp * u; } }
   const charms = p.inv.filter((x) => x && x.type === 'charm').slice(0, 3); for (const c of charms) { dmg += c.dmg || 0; def += c.def || 0; hp += c.hp || 0; mp += c.mp || 0; }
   p.crit = 10 + Math.floor(st.dex * 0.15); p.ls = 0; p.mf = 0; for (const c of charms) { p.crit += c.crit || 0; p.ls += c.ls || 0; p.mf += c.mf || 0; } for (const s of SLOTS) { const it = p.equip[s]; if (it) { p.crit += it.crit || 0; p.ls += it.ls || 0; p.mf += it.mf || 0; } }
   const sc = setCounts(p); p.sets = [];
@@ -488,7 +488,7 @@ function titleCmd(p, rest) {
   p.title = a.n.slice(0, 12); p.dirty = true; savePlayer(p); log(p, `🏷 칭호 '${p.title}' 장착!`, '#ffd24a');
 }
 function helpCmd(p) {
-  for (const l of ['📖 채팅(💬) 명령어', '/파티 이름 · /수락 · /탈퇴 — 파티', '/거래 이름 · /거래수락 — 플레이어 거래', '/길드 이름 · /길 메시지 · /길드탈퇴 — 길드', '/특성 — Lv10·20·30 특성 선택', '/합성 무기|투구|갑옷|신발|반지 — 장비 3개 합성(마을)', '/난이도 악몽|보통 — 난이도(보스 처치 후)', '/칭호 — 업적 칭호', '/송금 이름 금액 — 골드 보내기', '/정보 [이름] — 플레이어 정보 보기', '/탈것강화 — 3000G로 금빛 군마(마을)', '/균열 — 마을 근처 균열(10마리 처치 보상)', '/조제 N — 약초로 상급 포션', '/춤 /인사 /웃음 /박수 /울음 /도발 /절 — 이모트', '🐎 탈것 · 🐺 동물 친구 · 🌀 웨이포인트(🎒창)는 버튼으로 사용']) log(p, l, '#ffe08a');
+  for (const l of ['📖 채팅(💬) 명령어', '/파티 이름 · /수락 · /탈퇴 — 파티', '/거래 이름 · /거래수락 — 플레이어 거래', '/길드 이름 · /길 메시지 · /길드탈퇴 — 길드', '/특성 — Lv10·20·30 특성 선택', '/합성 무기|투구|갑옷|신발|반지 — 장비 3개 합성(마을)', '/난이도 악몽|보통 — 난이도(보스 처치 후)', '/칭호 — 업적 칭호', '/송금 이름 금액 — 골드 보내기', '/정보 [이름] — 플레이어 정보 보기', '/탈것강화 — 3000G로 금빛 군마(마을)', '/강화 부위 — 착용 장비 +1(최대 +5, 마을)', '/균열 — 마을 근처 균열(10마리 처치 보상)', '/조제 N — 약초로 상급 포션', '/춤 /인사 /웃음 /박수 /울음 /도발 /절 — 이모트', '🐎 탈것 · 🐺 동물 친구 · 🌀 웨이포인트(🎒창)는 버튼으로 사용']) log(p, l, '#ffe08a');
 }
 function giftCmd(p, rest) {
   const m = rest.trim().match(/^(\S+)\s+(\d+)$/); if (!m) return log(p, '사용법: /송금 이름 금액', '#aaddff');
@@ -514,6 +514,16 @@ function dailyLogin(p) {
   const k = p.login.streak, gold = 50 * p.level * Math.min(k, 7); p.gold += gold;
   let extra = ''; if (k % 3 === 0 && p.inv.length < INV_MAX) { p.inv.push(genPotion(p.level + 5)); extra += ', 포션 1개'; } if (k % 7 === 0 && p.inv.length < INV_MAX) { p.inv.push(genItem(p.level, 'rare', true, 0)); extra += ', 희귀 장비 1개'; }
   log(p, `🎁 출석 ${k}일차! 골드 +${gold}${extra}${k % 7 === 6 ? ' (내일은 희귀 장비!)' : ''}`, '#ffd24a');
+}
+const SLOT_KO2 = SLOT_KO;
+function enhanceCmd(p, rest) {
+  if (!inTown(p)) return log(p, '강화는 마을 안에서만 할 수 있습니다.', '#ff8855');
+  const slot = SLOT_KO2[rest.trim()]; if (!slot) return log(p, '사용법: /강화 무기|투구|갑옷|신발|반지 — 착용 중인 장비를 +1 강화(최대 +5, 단계당 능력치 +10%).', '#aaddff');
+  const it = p.equip[slot]; if (!it) return log(p, '그 부위에 착용 중인 장비가 없습니다.', '#ff8855');
+  const up = it.up | 0; if (up >= 5) return log(p, '이미 최대(+5)까지 강화했습니다.', '#aaddff');
+  const cost = 100 * Math.max(1, it.ilvl | 0) * (up + 1); if (p.gold < cost) return log(p, `골드가 부족합니다. (${cost}G 필요)`, '#ff8855');
+  p.gold -= cost; it.up = up + 1; it.name = it.name.replace(/ \+\d$/, '') + ' +' + it.up; recalc(p); p.dirty = true; savePlayer(p);
+  log(p, `🔨 ${it.name} 강화 성공! (-${cost}G)`, '#ffd24a');
 }
 const MOUNT2_COST = 3000;
 function mountUpCmd(p) {
@@ -943,7 +953,7 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '도움말' || c0 === '도움') helpCmd(p); else if (c0 === '탈것강화') mountUpCmd(p); else if (c0 === '정보') inspectCmd(p, r0.join(' ')); else if (c0 === '송금') giftCmd(p, r0.join(' ')); else if (c0 === '균열') riftCmd(p); else if (c0 === '조제') brewCmd(p, r0.join(' ')); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
+      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '도움말' || c0 === '도움') helpCmd(p); else if (c0 === '강화') enhanceCmd(p, r0.join(' ')); else if (c0 === '탈것강화') mountUpCmd(p); else if (c0 === '정보') inspectCmd(p, r0.join(' ')); else if (c0 === '송금') giftCmd(p, r0.join(' ')); else if (c0 === '균열') riftCmd(p); else if (c0 === '조제') brewCmd(p, r0.join(' ')); else if (c0 === '칭호') titleCmd(p, r0.join(' ')); else if (c0 === '난이도') diffCmd(p, r0.join(' ')); else if (EMOTES[c0]) emoteCmd(p, c0); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
