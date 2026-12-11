@@ -13,8 +13,12 @@ const W = 80, H = 80;
 const TOWN = { x: 40.5, y: 40.5 }, TOWN_R = 8;
 const TICK = 20, DT = 1 / TICK;
 const STASH_MAX = 30, INV_MAX = 24, MAX_PLAYERS = parseInt(process.env.MAX_PLAYERS, 10) || 100, MAX_SAVES = 3000;
-const SAVE_SECRET = process.env.SAVE_SECRET || 'dark-pixel-online-demo-secret';
-const signSave = (data) => crypto.createHmac('sha256', SAVE_SECRET).update(data).digest('hex');
+const LEGACY_SECRET = 'dark-pixel-online-demo-secret'; // the old public default; accepted only during a short migration window once a private SAVE_SECRET is set
+const SAVE_SECRET = process.env.SAVE_SECRET || LEGACY_SECRET;
+const LEGACY_UNTIL = Date.parse(process.env.LEGACY_SAVE_UNTIL || '2026-12-18T00:00:00Z'); // after this, saves signed with the old key are rejected
+const hmacWith = (secret, data) => crypto.createHmac('sha256', secret).update(data).digest('hex');
+const signSave = (data) => hmacWith(SAVE_SECRET, data);
+const legacyOk = () => SAVE_SECRET !== LEGACY_SECRET && Date.now() < LEGACY_UNTIL;
 const VIEW_R = 26;
 
 // ---------- utils ----------
@@ -423,7 +427,9 @@ function verifySave(blob, name) {
   try {
     if (!blob || typeof blob.data !== 'string' || typeof blob.sig !== 'string' || blob.data.length > 60000) return null;
     const a = Buffer.from(blob.sig), b = Buffer.from(signSave(blob.data));
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    let ok = a.length === b.length && crypto.timingSafeEqual(a, b);
+    if (!ok && legacyOk()) { const l = Buffer.from(hmacWith(LEGACY_SECRET, blob.data)); ok = a.length === l.length && crypto.timingSafeEqual(a, l); } // migration: old-key save is accepted once and re-signed with the new key when the server sends the save back
+    if (!ok) return null;
     const d = JSON.parse(blob.data); return d && d.name === name ? d : null;
   } catch (e) { return null; }
 }
