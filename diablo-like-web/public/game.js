@@ -195,8 +195,8 @@ const Snd = (() => {
     const tm = hover && hover.mon ? hover.mon : monsters.get(atkTarget);
     if (tm) { $('target').style.display = 'block'; $('tname').textContent = `${tm.n} (Lv.${tm.l})`; $('thp').style.width = (100 * tm.hp / tm.mh) + '%'; } else $('target').style.display = 'none';
   }
-  const ICON = { weapon: '🗡️', helm: '⛑️', armor: '🦺', boots: '🥾', ring: '💍' };
-  const SLOTN = { weapon: '무기', helm: '투구', armor: '갑옷', boots: '신발', ring: '반지' };
+  const ICON = { charm: '🔮', weapon: '🗡️', helm: '⛑️', armor: '🦺', boots: '🥾', ring: '💍' };
+  const SLOTN = { charm: '부적(인벤토리 보관 시 효과, 앞 3개)', weapon: '무기', helm: '투구', armor: '갑옷', boots: '신발', ring: '반지' };
   const RCOL = { normal: '#e0e0e0', magic: '#7f9fff', rare: '#ffe066', unique: '#ff9a2a' };
   let tapSel = null;
   const score = (it) => (it.dmg || 0) * 2 + (it.def || 0) * 1.5 + (it.hp || 0) / 5 + (it.mp || 0) / 8 + (it.crit || 0) * 1.5 + (it.ls || 0) * 2 + (it.mf || 0) * 0.5;

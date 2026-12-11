@@ -142,6 +142,14 @@ function genItem(ilvl, forceRare, minMagic, mf) {
   if (rarity === 'unique' || (rarity === 'rare' && rnd() < 0.25)) { it.set = pick(SET_IDS); it.name = `[${SETS[it.set].n}] ` + it.name; }
   return it;
 }
+// charms (Diablo 2 style): carried in the inventory, the first 3 give their bonus without being equipped
+const CHARM_KINDS = [['dmg', '공격'], ['def', '수호'], ['hp', '생명'], ['mp', '지혜'], ['crit', '일격'], ['ls', '흡혈'], ['mf', '행운']];
+function genCharm(ilvl) {
+  const r = rnd(), size = r < 0.6 ? 0 : r < 0.9 ? 1 : 2, m = [1, 1.8, 3][size], [k, nm] = pick(CHARM_KINDS);
+  const val = { dmg: 1 + ilvl * 0.5, def: 1 + ilvl * 0.4, hp: 6 + ilvl * 3, mp: 6 + ilvl * 3, crit: 1 + ilvl * 0.1, ls: 0.7, mf: 2 + ilvl * 0.3 }[k];
+  const it = { id: uid(), type: 'charm', slot: 'charm', rarity: ['magic', 'rare', 'unique'][size], ilvl, name: ['작은', '큰', '거대'][size] + ' ' + nm + '의 부적', dmg: 0, def: 0, hp: 0, mp: 0, crit: 0, ls: 0, mf: 0 };
+  it[k] = Math.max(1, Math.round(val * m)); return it;
+}
 function genPotion(ilvl) { const hp = rnd() < 0.6; return { id: uid(), type: 'potion', kind: hp ? 'hp' : 'mp', rarity: 'normal', name: hp ? 'Healing Potion' : 'Mana Potion', amt: 30 + ilvl * 10 }; }
 
 // ---------- monsters ----------
@@ -385,12 +393,13 @@ function talentCmd(p, rest) {
 function recalc(p) {
   const st = p.stats; let dmg = 4 + p.level * 1.8 + st.str * 0.8, def = 1 + p.level + Math.floor(st.dex * 0.5), hp = 80 + p.level * 14 + st.vit * 5, mp = 30 + p.level * 5 + st.ene * 3;
   for (const s of SLOTS) { const it = p.equip[s]; if (it) { dmg += it.dmg; def += it.def; hp += it.hp; mp += it.mp; } }
-  p.crit = 10 + Math.floor(st.dex * 0.15); p.ls = 0; p.mf = 0; for (const s of SLOTS) { const it = p.equip[s]; if (it) { p.crit += it.crit || 0; p.ls += it.ls || 0; p.mf += it.mf || 0; } }
+  const charms = p.inv.filter((x) => x && x.type === 'charm').slice(0, 3); for (const c of charms) { dmg += c.dmg || 0; def += c.def || 0; hp += c.hp || 0; mp += c.mp || 0; }
+  p.crit = 10 + Math.floor(st.dex * 0.15); p.ls = 0; p.mf = 0; for (const c of charms) { p.crit += c.crit || 0; p.ls += c.ls || 0; p.mf += c.mf || 0; } for (const s of SLOTS) { const it = p.equip[s]; if (it) { p.crit += it.crit || 0; p.ls += it.ls || 0; p.mf += it.mf || 0; } }
   const sc = setCounts(p); p.sets = [];
   for (const id in sc) { const S = SETS[id], n = sc[id]; p.sets.push({ n: S.n, c: n, t2: S.t2, t3: S.t3 }); for (const [need, b] of [[2, S.b2], [3, S.b3]]) if (n >= need) { dmg += b.dmg || 0; def += b.def || 0; hp += b.hp || 0; mp += b.mp || 0; p.crit += b.crit || 0; p.ls += b.ls || 0; } }
   const tb = talBonus(p); dmg *= 1 + tb.dmgp; hp = Math.round(hp * (1 + tb.hpp)); def = Math.round(def * (1 + tb.defp)); p.crit += tb.crit; p.ls += tb.ls; p.mf += tb.mf;
   if (p.buff && p.buff.k === 'power') dmg *= 1.4;
-  p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp;
+  p.dmg = Math.round(dmg); p.def = def; p.maxhp = hp; p.maxmp = mp; if (p.hp > p.maxhp) p.hp = p.maxhp; if (p.mp > p.maxmp) p.mp = p.maxmp;
   p.hp = Math.min(p.hp, hp); p.mp = Math.min(p.mp, mp);
 }
 const SKILLS = { 1: { mana: 6, cd: 0.45, lvl: 1 }, 2: { mana: 16, cd: 3, lvl: 3 }, 3: { mana: 9, cd: 1.6, lvl: 5 }, 4: { mana: 12, cd: 5, lvl: 7 } };
@@ -432,7 +441,7 @@ function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(
 function log(p, text, color) { send(p, { t: 'log', text, color }); }
 const MOUNT_COST = 500;
 function cleanWp(w) { const o = {}; if (w && typeof w === 'object') for (const z of [2, 3, 4]) { const q = w[z]; if (q && Number.isFinite(q.x) && Number.isFinite(q.y) && q.x > 1 && q.y > 1 && q.x < W - 1 && q.y < H - 1) o[z] = { x: +q.x, y: +q.y }; } return o; }
-function sendInv(p) { send(p, { t: 'inv', pet: p.pet, mount: p.mount, wp: Object.keys(p.wp).map(Number), sets: p.sets || [], stash: p.stash, ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, mf: p.mf | 0, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
+function sendInv(p) { recalc(p); send(p, { t: 'inv', pet: p.pet, mount: p.mount, wp: Object.keys(p.wp).map(Number), sets: p.sets || [], stash: p.stash, ach: p.ach, inv: p.inv, equip: p.equip, gold: p.gold, dmg: p.dmg, def: p.def, crit: p.crit, mf: p.mf | 0, ls: p.ls, stats: p.stats, pts: statPoints(p), skills: p.skills, spts: skillPoints(p) }); }
 function gainXp(p, amt) {
   if (p.rested > 0) { const b = Math.floor(Math.min(amt, p.rested)); p.rested -= b; amt += b; }
   if (p.buff && p.buff.k === 'wisdom') amt = Math.round(amt * 1.5);
@@ -635,6 +644,7 @@ function killMonster(m, p) {
   const mfp = (p.mf | 0) + (p.diff ? 40 : 0), n = boss ? 4 : m.elite ? 2 : (rnd() < 0.28 * (1 + mfp / 100) ? 1 : 0);
   for (let i = 0; i < n; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), boss ? 'unique' : false, m.elite, mfp));
   if (rnd() < 0.2) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
+  if (boss || rnd() < 0.035 * (1 + mfp / 100)) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genCharm(Math.max(1, m.lvl)));
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
   if (m.rift) { riftKill(m, p, team); return; }
   if (m.minionOf || m.type === 'goblin') return;
@@ -893,6 +903,7 @@ wss.on('connection', (ws) => {
           if (it.kind === 'hp') p.hp = Math.min(p.maxhp, p.hp + it.amt); else p.mp = Math.min(p.maxmp, p.mp + it.amt);
           p.inv.splice(msg.idx | 0, 1); events.push({ t: 'heal', x: p.x, y: p.y, k: it.kind }); p.dirty = true; break;
         }
+        if (it.type === 'charm') { log(p, '부적은 인벤토리에 가지고만 있으면 효과가 적용됩니다(앞의 3개).', '#aaddff'); break; }
         const old = p.equip[it.slot]; p.inv.splice(msg.idx | 0, 1); if (old) p.inv.push(old); p.equip[it.slot] = it; recalc(p); p.dirty = true; savePlayer(p); break;
       }
       case 'unequip': { const it = p.equip[msg.slot]; if (it && p.inv.length < INV_MAX) { delete p.equip[msg.slot]; p.inv.push(it); recalc(p); p.dirty = true; savePlayer(p); } break; }
