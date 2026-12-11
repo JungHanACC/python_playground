@@ -367,6 +367,21 @@ function gainXp(p, amt) {
     p.dirty = true;
   }
 }
+const SLOT_KO = { 무기: 'weapon', 투구: 'helm', 갑옷: 'armor', 신발: 'boots', 반지: 'ring' };
+function craftCmd(p, rest) {
+  const slot = SLOT_KO[rest.trim()];
+  if (!slot) return log(p, '사용법: /합성 무기|투구|갑옷|신발|반지 — 같은 부위의 같은 등급 장비 3개를 합쳐 한 단계 높은 장비 1개를 만듭니다(일반→마법, 마법→희귀).', '#aaddff');
+  if (!inTown(p)) return log(p, '합성은 마을 안에서만 할 수 있습니다.', '#ff8855');
+  for (const [from, to] of [['normal', 'magic'], ['magic', 'rare']]) {
+    const idx = []; p.inv.forEach((it, i) => { if (it && it.type === 'gear' && it.slot === slot && it.rarity === from && !it.set) idx.push(i); });
+    if (idx.length < 3) continue;
+    const use = idx.slice(0, 3), ilvl = Math.max(...use.map((i) => p.inv[i].ilvl | 0), 1);
+    for (const i of use.sort((a, b) => b - a)) p.inv.splice(i, 1);
+    let it; for (let k = 0; k < 200; k++) { it = to === 'rare' ? genItem(ilvl, 'rare', true, p.mf | 0) : genItem(ilvl, false, true, 0); if (it.slot === slot && it.rarity !== 'normal') break; }
+    p.inv.push(it); log(p, `⚗ 합성 성공! ${it.name} (${it.rarity === 'rare' ? '희귀' : it.rarity === 'magic' ? '마법' : it.rarity}) 획득`, rarityColor(it.rarity)); p.dirty = true; savePlayer(p); sendInv(p); return;
+  }
+  log(p, '합성할 장비가 부족합니다. (같은 부위·같은 등급의 일반 또는 마법 장비 3개 필요, 세트 장비 제외)', '#ff8855');
+}
 function guildCmd(p, c0, rest) {
   if (c0 === '길') { // guild chat
     const t = rest.replace(/[\u0000-\u001f]/g, '').slice(0, 100).trim(); if (!p.guild) return log(p, '길드가 없습니다. /길드 이름 으로 가입하세요.', '#ff8855');
@@ -779,7 +794,7 @@ wss.on('connection', (ws) => {
         const list = [...all.values()].sort((a, b) => b.l - a.l || b.x - a.x).slice(0, 10);
         send(p, { t: 'rank', list, online: [...players.values()].map((q) => ({ n: q.name, l: q.level })) }); break;
       }
-      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
+      case 'chat': { if (typeof msg.text === 'string' && msg.text[0] === '/') { const [c0, ...r0] = msg.text.slice(1, 80).trim().split(/\s+/); if (c0 === '거래' || c0 === '거래수락') tradeCmd(p, c0, r0.join(' ')); else if (c0 === '합성') craftCmd(p, r0.join(' ')); else if (c0 === '특성') talentCmd(p, r0.join(' ')); else if (c0 === '길드' || c0 === '길' || c0 === '길드탈퇴') guildCmd(p, c0, msg.text.slice(1 + c0.length).trim()); else partyCmd(p, msg.text.slice(0, 80)); break; } const nowc = Date.now(); if (p.lastChat && nowc - p.lastChat < 1000) break; p.lastChat = nowc; const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 120).trim(); if (text) broadcastChat(p.name, text, p.id); break; }
     }
   });
   ws.on('close', () => {
