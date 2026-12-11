@@ -541,6 +541,17 @@ const Snd = (() => {
 
   let autoAtk = false;
   { const row = document.createElement('div'); row.style.cssText = 'margin-top:3px;display:flex;gap:3px;align-items:center'; row.append('⚔ '); const b = document.createElement('button'); b.className = 'sb'; b.id = 'btnAutoAtk'; b.textContent = '자동 공격: 꺼짐'; b.onclick = () => { autoAtk = !autoAtk; b.textContent = '자동 공격: ' + (autoAtk ? '켜짐' : '꺼짐'); b.style.background = autoAtk ? '#1a4a2a' : ''; addLog(autoAtk ? '자동 공격 켜짐 (근처 적을 자동으로 공격, 이동하면 해제 없이 계속)' : '자동 공격 꺼짐', '#9ad'); }; row.appendChild(b); $('cmdrow').prepend(row); }
+  // auto skill: while the toggle is on, cast the most useful ready skill at nearby monsters (needs auto attack or manual aiming)
+  let autoSk = false; const SKMANA = [6, 16, 9, 12, 28];
+  { const row = document.createElement('div'); row.style.cssText = 'margin-top:3px;display:flex;gap:3px;align-items:center'; row.append('✨ '); const b = document.createElement('button'); b.className = 'sb'; b.id = 'btnAutoSk'; b.textContent = '자동 스킬: 꺼짐'; b.onclick = () => { autoSk = !autoSk; b.textContent = '자동 스킬: ' + (autoSk ? '켜짐' : '꺼짐'); b.style.background = autoSk ? '#1a4a2a' : ''; addLog(autoSk ? '자동 스킬 켜짐 (적이 가까우면 알맞은 스킬을 자동 사용, 마나가 모자라면 쉽니다)' : '자동 스킬 꺼짐', '#9ad'); }; row.appendChild(b); const c = $('cmdrow'); c.insertBefore(row, c.children[1] || null); }
+  setInterval(() => {
+    if (!autoSk || !joined || me.dead > 0 || inTown(me) || !me.cd) return;
+    let tgt = null, td = 8, close3 = 0, close2 = 0; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < td) { td = d; tgt = m; } if (d < 3.4) close3++; if (d < 2.2) close2++; }
+    if (!tgt) return; const ready = (n) => me.lvl >= SKLV[n - 1] && me.cd[n - 1] <= 0 && me.mp >= SKMANA[n - 1];
+    let n = 0; const big = tgt.ty === 'boss' || tgt.e;
+    if (ready(5) && (close3 >= 3 || (big && td < 8))) n = 5; else if (ready(2) && close3 >= 3) n = 2; else if (ready(3) && close2 >= 1) n = 3; else if (ready(1) && td < 7 && me.mp > me.maxmp * 0.35) n = 1;
+    if (n) send({ t: 'skill', n, x: tgt.x, y: tgt.y });
+  }, 450);
   setInterval(() => { if (!autoAtk || !joined || me.dead > 0 || inTown(me)) return; const cur = monsters.get(atkTarget); if (cur && Math.hypot(cur.x - me.x, cur.y - me.y) < 9) return; let best = null, bd = 7; for (const m of monsters.values()) { const d = Math.hypot(m.x - me.x, m.y - me.y); if (d < bd) { bd = d; best = m; } } if (best) { atkTarget = best.id; send({ t: 'attack', id: best.id }); } }, 400);
   let autoPot = localStorage.getItem('dpo-autopot') === '1', lastPot = 0;
   $('btnAuto').classList.toggle('on', autoPot);
