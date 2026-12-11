@@ -205,7 +205,7 @@ const Snd = (() => {
     const t = $('tip'); t.textContent = '';
     const add = (txt, col) => { const d = document.createElement('div'); d.textContent = txt; if (col) d.style.color = col; t.appendChild(d); };
     add(it.name, RCOL[it.rarity]);
-    if (it.type === 'potion') add((it.kind === 'hp' ? '체력' : '마나') + ' ' + it.amt + ' 회복', '#9ad');
+    if (it.type === 'potion') add((it.kind === 'hp' ? '체력' : it.kind === 'rv' ? '체력·마나' : '마나') + ' ' + it.amt + ' 회복', '#9ad');
     else {
       add(SLOTN[it.slot] + ' · 아이템 레벨 ' + it.ilvl, '#998');
       const eq = equip[it.slot] && equip[it.slot] !== it ? equip[it.slot] : null;
@@ -222,7 +222,7 @@ const Snd = (() => {
   function itemEl(it, onclick, oncontext) {
     const d = document.createElement('div'); d.className = 'it ' + (it ? it.rarity : 'empty');
     if (it) {
-      d.textContent = it.type === 'potion' ? (it.kind === 'hp' ? '🍷' : '🧪') : ICON[it.slot];
+      d.textContent = it.type === 'potion' ? (it.kind === 'hp' ? '🍷' : it.kind === 'rv' ? '💖' : '🧪') : ICON[it.slot];
       d.onclick = (e) => { // touch: first tap previews (tooltip with comparison), second tap equips/uses
         if (document.body.classList.contains('touch') && !sellMode && tapSel !== it.id) { tapSel = it.id; const t = tipFor(it); t.style.display = 'block'; const r = d.getBoundingClientRect(); t.style.left = Math.max(4, Math.min(innerWidth - 240, r.left - 60)) + 'px'; t.style.top = Math.max(4, r.top - t.offsetHeight - 6) + 'px'; return; }
         tapSel = null; onclick(e);

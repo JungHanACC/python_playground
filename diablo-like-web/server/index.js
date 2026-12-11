@@ -154,6 +154,7 @@ function genCharm(ilvl) {
   const it = { id: uid(), type: 'charm', slot: 'charm', rarity: ['magic', 'rare', 'unique'][size], ilvl, name: ['작은', '큰', '거대'][size] + ' ' + nm + '의 부적', dmg: 0, def: 0, hp: 0, mp: 0, crit: 0, ls: 0, mf: 0 };
   it[k] = Math.max(1, Math.round(val * m)); return it;
 }
+function genRejuv(ilvl) { return { id: uid(), type: 'potion', kind: 'rv', rarity: 'magic', name: 'Rejuvenation Potion', amt: 60 + ilvl * 12 }; }
 function genPotion(ilvl) { const hp = rnd() < 0.6; return { id: uid(), type: 'potion', kind: hp ? 'hp' : 'mp', rarity: 'normal', name: hp ? 'Healing Potion' : 'Mana Potion', amt: 30 + ilvl * 10 }; }
 
 // ---------- monsters ----------
@@ -452,7 +453,7 @@ function sanitizeItem(it, slotWanted) {
   if (!it || typeof it !== 'object') return null;
   const type = it.type === 'potion' || it.type === 'charm' ? it.type : it.type === 'gear' ? 'gear' : null; if (!type) return null;
   const o = { id: uid(), type, rarity: ['normal', 'magic', 'rare', 'unique'].includes(it.rarity) ? it.rarity : 'normal', name: String(it.name || '?').slice(0, 60) };
-  if (type === 'potion') { o.kind = it.kind === 'mp' ? 'mp' : 'hp'; o.amt = Math.max(1, Math.min(1500, +it.amt | 0 || 30)); return o; }
+  if (type === 'potion') { o.kind = it.kind === 'mp' ? 'mp' : it.kind === 'rv' ? 'rv' : 'hp'; o.amt = Math.max(1, Math.min(1500, +it.amt | 0 || 30)); return o; }
   o.ilvl = Math.max(1, Math.min(80, +it.ilvl | 0 || 1));
   if (type === 'charm') o.slot = 'charm'; else { if (!SLOTS.includes(it.slot) || (slotWanted && it.slot !== slotWanted)) return null; o.slot = it.slot; }
   for (const k of ['dmg', 'def', 'hp', 'mp', 'crit', 'ls', 'mf']) { const v = +it[k]; o[k] = Number.isFinite(v) ? Math.max(0, Math.min(ITEM_CAP(o.ilvl, k), Math.round(v))) : 0; }
@@ -793,6 +794,7 @@ function killMonster(m, p) {
   const mfp = (p.mf | 0) + (p.diff ? 40 : 0), n = boss ? 4 : m.elite ? 2 : (rnd() < 0.28 * (1 + mfp / 100) ? 1 : 0);
   for (let i = 0; i < n; i++) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genItem(Math.max(1, m.lvl), boss ? 'unique' : false, m.elite, mfp));
   if (rnd() < 0.2) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genPotion(m.lvl));
+  if (rnd() < (boss ? 0.6 : m.elite ? 0.12 : 0.025)) addDrop(m.x + rnd() * 0.6, m.y + rnd() * 0.6, genRejuv(m.lvl));
   if (boss || rnd() < 0.035 * (1 + mfp / 100)) addDrop(m.x + rnd() - .5, m.y + rnd() - .5, genCharm(Math.max(1, m.lvl)));
   if (boss) broadcastChat(null, `${p.name} 님이 ${m.name}를 처치했습니다!`);
   if (m.rift) { riftKill(m, p, team); return; }
@@ -1050,7 +1052,7 @@ wss.on('connection', (ws) => {
       case 'equip': {
         const it = p.inv[msg.idx | 0]; if (!it) break;
         if (it.type === 'potion') { // use potion
-          if (it.kind === 'hp') p.hp = Math.min(p.maxhp, p.hp + it.amt); else p.mp = Math.min(p.maxmp, p.mp + it.amt);
+          if (it.kind === 'hp' || it.kind === 'rv') p.hp = Math.min(p.maxhp, p.hp + it.amt); if (it.kind === 'mp' || it.kind === 'rv') p.mp = Math.min(p.maxmp, p.mp + it.amt);
           p.inv.splice(msg.idx | 0, 1); events.push({ t: 'heal', x: p.x, y: p.y, k: it.kind }); p.dirty = true; break;
         }
         if (it.type === 'charm') { log(p, '부적은 인벤토리에 가지고만 있으면 효과가 적용됩니다(앞의 3개).', '#aaddff'); break; }
