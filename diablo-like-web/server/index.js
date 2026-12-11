@@ -163,6 +163,7 @@ const MDEF = {
   fallen: { name: 'Fallen One', hp: 16, dmg: 3, spd: 3.6, xp: 7, cd: 0.9 },
   archer: { name: 'Bone Archer', hp: 18, dmg: 5, spd: 2.2, xp: 12, cd: 1.8, ranged: true },
   goblin: { name: '보물 고블린', hp: 90, dmg: 0, spd: 4.6, xp: 60, cd: 9 },
+  imp: { name: 'Imp', hp: 14, dmg: 4.5, spd: 4.6, xp: 11, cd: 0.8 },
   ogre: { name: 'Ogre', hp: 120, dmg: 14, spd: 1.8, xp: 32, cd: 1.8 },
   wraith: { name: 'Wraith', hp: 50, dmg: 9, spd: 3.0, xp: 22, cd: 1.0 },
   demon: { name: 'Blood Demon', hp: 75, dmg: 11, spd: 2.8, xp: 24, cd: 1.1 },
@@ -180,7 +181,7 @@ function spawnMonster(spot, forceType, variant) {
   let type = forceType;
   if (!type) {
     const r = rnd();
-    type = d >= 43 ? (r < 0.4 ? 'demon' : r < 0.7 ? 'ogre' : r < 0.9 ? 'wraith' : 'fallen') : d >= 38 ? (r < 0.3 ? 'demon' : r < 0.6 ? 'wraith' : r < 0.78 ? 'ogre' : r < 0.9 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.55 ? 'fallen' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.35 ? 'demon' : r < 0.52 ? 'wraith' : r < 0.67 ? 'ogre' : r < 0.8 ? 'archer' : r < 0.9 ? 'fallen' : 'zombie');
+    type = d >= 43 ? (r < 0.4 ? 'demon' : r < 0.7 ? 'ogre' : r < 0.9 ? 'wraith' : 'fallen') : d >= 38 ? (r < 0.3 ? 'demon' : r < 0.6 ? 'wraith' : r < 0.78 ? 'ogre' : r < 0.9 ? 'archer' : 'fallen') : d < 20 ? (r < 0.5 ? 'skeleton' : r < 0.8 ? 'zombie' : r < 0.9 ? 'archer' : 'fallen') : d < 30 ? (r < 0.3 ? 'zombie' : r < 0.45 ? 'fallen' : r < 0.57 ? 'imp' : r < 0.8 ? 'archer' : 'skeleton') : (r < 0.35 ? 'demon' : r < 0.52 ? 'wraith' : r < 0.67 ? 'ogre' : r < 0.8 ? 'archer' : r < 0.9 ? 'fallen' : 'zombie');
   }
   const def = MDEF[type];
   const lvl = type === 'boss' ? (variant === 2 ? 22 : variant ? 18 : 14) : clamp(1 + Math.floor((d - TOWN_R - 3) / 5), 1, 12) + (d >= 38 ? 3 : 0) + (d >= 43 ? 3 : 0);
