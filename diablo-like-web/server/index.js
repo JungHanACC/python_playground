@@ -391,6 +391,7 @@ function killMonster(m, p) {
   for (const q of team) { gainXp(q, Math.max(1, Math.round(m.xp * (q.level > m.lvl + 5 ? 0.4 : 1) * (team.length > 1 ? 1.15 : 1)))); questKill(q, m); if (!m.minionOf) { q.ach.kills++; if (m.elite) q.ach.elites++; if (m.type === 'boss') { q.ach.bosses++; if (m.variant) q.ach.queens++; } checkAch(q); } }
   if (m.affix === 'boom') { events.push({ t: 'boom', x: m.x, y: m.y }); for (const q of players.values()) if (!q.dead && dist(q, m) < 3) hurtPlayer(q, m.dmg * 2, m); }
   const boss = m.type === 'boss';
+  if (!m.minionOf && m.type !== 'goblin') { const now = Date.now(); p.streak = now - (p.streakAt || 0) < 6000 ? (p.streak | 0) + 1 : 1; p.streakAt = now; if (p.streak % 5 === 0) { const bonus = Math.max(1, Math.round(m.xp * 0.5 * Math.min(5, p.streak / 5))); gainXp(p, bonus); log(p, `🔥 ${p.streak}연속 처치! 보너스 경험치 +${bonus}`, '#ffaa33'); } }
   if (m.type === 'goblin') { broadcastChat(null, `💰 ${p.name} 님이 보물 고블린을 잡았습니다!`); for (let i = 0; i < 6; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, { id: uid(), type: 'gold', amt: ri(40, 90) * Math.max(1, m.lvl), name: '골드', rarity: 'normal' }); for (let i = 0; i < 3; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(2, m.lvl + 2), i === 0 ? 'rare' : false, true)); }
   const gold = ri(1, 4) * m.lvl + (boss ? 300 : 0);
   addDrop(m.x, m.y, { id: uid(), type: 'gold', amt: gold, name: gold + ' 골드', rarity: 'normal' });
