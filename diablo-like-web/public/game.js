@@ -52,7 +52,7 @@ const Snd = (() => {
   let scale = 2;
   // Fill the whole window (desktop, phone portrait/landscape): pick a pixel scale, derive the logical resolution from it.
   function resize() {
-    scale = Math.max(2, Math.floor(Math.min(innerWidth / 480, innerHeight / 270) * 2) / 2);
+    scale = Math.max(2, Math.floor(Math.min(innerWidth / 480, innerHeight / 270)));
     VW = Math.ceil(innerWidth / scale); VH = Math.ceil(innerHeight / scale);
     cv.width = light.width = VW; cv.height = light.height = VH; ctx.imageSmoothingEnabled = false;
     cv.style.width = VW * scale + 'px'; cv.style.height = VH * scale + 'px';
@@ -74,6 +74,22 @@ const Snd = (() => {
     3: { n: '궁수', sk: [['🏹', '정조준 화살', '강한 단일 화살'], ['🎯', '삼연발', '화살 3발 부채꼴'], ['☠️', '독화살', '맞은 적 둔화'], ['💨', '후퇴 사격', '뒤로 빠짐'], ['🌧️', '화살비 (Lv10)', '지정 지점 범위 피해']] },
     4: { n: '성직자', sk: [['✝️', '성스러운 화살', '빛의 화살'], ['💖', '치유의 빛', '나와 파티 체력 30% 회복'], ['🔨', '신성 일격', '적을 때리며 체력 회복'], ['🛡️', '신성한 보호막', '최대 체력 30% 피해 흡수'], ['⚖️', '심판 (Lv10)', '주변 큰 피해+파티 회복']] },
   };
+  // Server-side item/monster names are English; show Korean (old saved items keep their English names, so translate on display).
+  const KRW = { 'Skeleton': '해골', 'Zombie': '좀비', 'Fallen One': '타락한 자', 'Bone Archer': '뼈 궁수', 'Venom Spider': '독거미', 'Imp': '임프', 'Ogre King': '오우거 왕', 'Ogre': '오우거', 'Wraith': '망령', 'Blood Demon': '피의 악마', 'Necromancer': '강령술사', 'Bone Lord': '뼈 군주', 'Blood Queen': '피의 여왕', 'Frost Lich': '서리 리치',
+    'Rusty Blade': '녹슨 검', 'Short Sword': '단검', 'War Axe': '전투 도끼', 'Spiked Mace': '가시 철퇴', 'Broad Sword': '장검', 'Great Cleaver': '대형 마도', 'Cap': '모자', 'Iron Helm': '철 투구', 'Horned Helm': '뿔 투구', 'Great Helm': '대형 투구', 'Rags': '누더기', 'Leather Vest': '가죽 조끼', 'Chain Mail': '사슬 갑옷', 'Plate Armor': '판금 갑옷', 'Sandals': '샌들', 'Leather Boots': '가죽 장화', 'Greaves': '정강이 보호대', 'Copper Ring': '구리 반지', 'Silver Ring': '은 반지', 'Gold Ring': '금 반지',
+    'Sturdy': '튼튼한', 'Sharp': '날카로운', 'Vital': '활력의', 'Arcane': '비전의', 'Fierce': '사나운', 'Deadly': '치명적인', 'Warded': '보호받는',
+    "Bonelord's Reaver": '뼈 군주의 학살검', 'Crown of the Fallen King': '몰락한 왕의 왕관', 'Heart of the Abyss': '심연의 심장', 'Ashen Treads': '잿빛 발걸음', 'Ring of Ending': '종말의 반지',
+    'Doom Edge': '파멸의 날', 'Soul Reaver': '영혼 수확자', 'Grim Visage': '음산한 얼굴', 'Dusk Bastion': '황혼의 보루', 'Night Stride': '밤의 걸음', 'Blood Oath': '피의 맹세', 'Ash Song': '재의 노래', 'Wraith Bane': '망령 사냥꾼',
+    'Healing Potion': '체력 물약', 'Mana Potion': '마나 물약', 'Rejuvenation Potion': '회복의 물약' };
+  const KRSUF = { 'of the Bear': '곰의', 'of Flame': '불꽃의', 'of the Sage': '현자의', 'of Stone': '바위의', 'of Doom': '파멸의', 'of the Leech': '흡혈의', 'of Fury': '분노의', 'of Fortune': '행운의' };
+  const KRRE = new RegExp(Object.keys(KRW).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+  const KRSRE = new RegExp('^(.*) (' + Object.keys(KRSUF).join('|') + ')$');
+  function kr(s) {
+    if (typeof s !== 'string' || !/[A-Za-z]/.test(s)) return s;
+    let suf = ''; const mm = KRSRE.exec(s); if (mm) { s = mm[1]; suf = KRSUF[mm[2]] + ' '; }
+    return suf + s.replace(KRRE, (w) => KRW[w]);
+  }
+  const krItems = (a) => { if (Array.isArray(a)) for (const it of a) if (it && it.name) it.name = kr(it.name); };
   const skInfo = (i) => ((CLSK[pcls] || {}).sk || DEFSK)[i];
   function showFate(opts) {
     let ov = document.getElementById('fateOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'fateOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:60;background:#000b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px'; document.body.appendChild(ov); }
@@ -143,10 +159,10 @@ const Snd = (() => {
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
       case 'trade': trade = m.end ? null : m; renderTrade(); break;
       case 'fate': showFate(m.opts || []); break;
-      case 'inv': if ((m.cls | 0) !== pcls) { pcls = m.cls | 0; applyCls(); } hasMount = !!m.mount; if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; stashCap = 30 + 6 * (m.sx | 0); ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pmf = m.mf | 0; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
-      case 'log': addLog(m.text, m.color); break;
+      case 'inv': krItems(m.inv); krItems(m.stash); if (m.equip) for (const k in m.equip) if (m.equip[k]) m.equip[k].name = kr(m.equip[k].name); if ((m.cls | 0) !== pcls) { pcls = m.cls | 0; applyCls(); } hasMount = !!m.mount; if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; stashCap = 30 + 6 * (m.sx | 0); ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pmf = m.mf | 0; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
+      case 'log': addLog(kr(m.text), m.color); break;
       case 'rank': showRank(m); break;
-      case 'chat': addChat(m.from, m.text); if (m.bub && players.get(m.bub.id)) players.get(m.bub.id).bubble = { text: m.bub.text, until: performance.now() + 3500 }; if (m.id && players.get(m.id)) players.get(m.id).bubble = { text: m.text.length > 34 ? m.text.slice(0, 33) + '…' : m.text, until: performance.now() + 5000 }; break;
+      case 'chat': if (!m.from) m.text = kr(m.text); addChat(m.from, m.text); if (m.bub && players.get(m.bub.id)) players.get(m.bub.id).bubble = { text: m.bub.text, until: performance.now() + 3500 }; if (m.id && players.get(m.id)) players.get(m.id).bubble = { text: m.text.length > 34 ? m.text.slice(0, 33) + '…' : m.text, until: performance.now() + 5000 }; break;
     }
   }
   function onState(m) {
@@ -155,9 +171,9 @@ const Snd = (() => {
     for (const p of m.p) { seen.add(p.id); let o = players.get(p.id); if (!o) { o = { dx: p.x, dy: p.y }; players.set(p.id, o); } Object.assign(o, p); }
     for (const id of players.keys()) if (!seen.has(id)) players.delete(id);
     seen.clear();
-    for (const q of m.m) { seen.add(q.id); let o = monsters.get(q.id); if (!o) { o = { dx: q.x, dy: q.y, pdx: q.x, pdy: q.y, mv: 0 }; monsters.set(q.id, o); } Object.assign(o, q); }
+    for (const q of m.m) { seen.add(q.id); let o = monsters.get(q.id); if (!o) { o = { dx: q.x, dy: q.y, pdx: q.x, pdy: q.y, mv: 0 }; monsters.set(q.id, o); } Object.assign(o, q); o.n = kr(o.n); }
     for (const id of monsters.keys()) if (!seen.has(id)) monsters.delete(id);
-    drops = m.d; shrs = m.sh || []; chs = m.ch || []; pets = m.pt || []; herbsV = m.hb || []; meteors = m.mz || []; bossDots = m.bz || []; projs = m.pr; projT = performance.now();
+    drops = m.d; for (const d of drops) d.n = kr(d.n); shrs = m.sh || []; chs = m.ch || []; pets = m.pt || []; herbsV = m.hb || []; meteors = m.mz || []; bossDots = m.bz || []; projs = m.pr; projT = performance.now();
     for (const e of m.ev) onEvent(e);
     if (monsters.size && [...monsters.values()].some((q) => q.aggro)) hint('fight', '몬스터를 탭하면 공격합니다. 아래 스킬 버튼도 써 보세요!');
     if (drops.length) hint('loot', '바닥의 아이템을 탭하면 주울 수 있습니다. (골드는 가까이 가면 자동)');
@@ -206,7 +222,7 @@ const Snd = (() => {
     $('xpFill').style.width = (100 * me.xp / me.xpn) + '%';
     const mine = players.get(myId);
     const QN = { skeleton: '해골', zombie: '좀비', fallen: '타락한 자', archer: '뼈 궁수', any: '몬스터', demon: '피의 악마', necro: '강령술사', boss: '뼈의 군주', imp: '임프', spider: '독거미', ogre: '오우거', wraith: '망령' };
-    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}${pcls ? ' ' + CLSK[pcls].n : ''}  ·  근처 ${players.size}명` + (me.df ? '  🔥악몽' : '') + (autoAtk ? '  ⚔' : '') + (bloodMoon ? '  🌑×2' : nightA > 0.18 ? '  🌙' : '') + (rainA > 0.3 ? '  🌧' : '') + (me.hbn > 0 ? `  🌿${me.hbn}` : '') + (me.rs > 0 ? `\n💤 휴식 경험치 +${me.rs}` : '') + (me.bf ? `\n✨ ${{ power: '힘의 제단', haste: '신속의 제단', wisdom: '지혜의 제단' }[me.bf[0]] || ''} ${me.bf[1]}초` : '') + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.ft ? `\n🃏 ${me.ft[0]} ${Math.floor(me.ft[1] / 60)}:${String(me.ft[1] % 60).padStart(2, '0')}` : '') + (me.dg ? `\n🏰 ${(dgsInfo[me.dg[0]] || {}).n || '던전'}${me.dg[4] ? ' (악몽)' : ''} · 남은 몬스터 ${me.dg[2]} · ${me.dg[3] ? '✔ 클리어 (곧 귀환)' : '보스를 처치하세요'} · ${Math.floor(me.dg[1] / 60)}:${String(me.dg[1] % 60).padStart(2, '0')}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
+    $('top').textContent = `${mine ? mine.n : ''}  Lv.${me.lvl}${pcls ? ' ' + CLSK[pcls].n : ''}  ·  근처 ${players.size}명` + (me.df ? '  🔥악몽' : '') + (autoAtk ? '  ⚔' : '') + (bloodMoon ? '  🌑×2' : nightA > 0.18 ? '  🌙' : '') + (rainA > 0.3 ? '  🌧' : '') + (me.hbn > 0 ? `  🌿${me.hbn}` : '') + (me.rs > 0 ? `\n💤 휴식 경험치 +${me.rs}` : '') + (me.bf ? `\n✨ ${{ power: '힘의 제단', haste: '신속의 제단', wisdom: '지혜의 제단' }[me.bf[0]] || ''} ${me.bf[1]}초` : '') + (me.rp ? `\n🏅 명성: ${['낯선 사람', '우호', '존경', '숭배'][me.rp[0]]} (${me.rp[1]}${me.rp[2] ? '/' + me.rp[2] : ''})` : '') + (me.dq !== undefined ? `\n🌅 일일: ${me.dq < 0 ? '완료 ✔' : me.dq + '/40'}` : '') + (me.q ? `\n📜 ${QN[me.q[0]] || me.q[0]} 처치 ${me.q[1]}/${me.q[2]}` : '') + (me.ft ? `\n🃏 ${me.ft[0]} ${Math.floor(me.ft[1] / 60)}:${String(me.ft[1] % 60).padStart(2, '0')}` : '') + (me.dg ? `\n🏰 ${(dgsInfo[me.dg[0]] || {}).n || '던전'}${me.dg[4] ? '(악몽)' : ''} ${Math.floor(me.dg[1] / 60)}:${String(me.dg[1] % 60).padStart(2, '0')}\n${me.dg[3] ? '✔ 클리어 (곧 귀환)' : '남은 몬스터 ' + me.dg[2]}` : '') + (me.pm && me.pm.length ? '\n👥 ' + me.pm.map((q) => `${q.n} Lv${q.l} ${Math.round(100 * q.hp / q.mh)}%`).join(' · ') : '');
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.querySelector('.cdm').style.height = Math.min(100, 100 * me.cd[i] / SKCD[i]) + '%'; el.classList.toggle('sel', selSkill === i + 1); });
     document.querySelectorAll('.slot[data-s]').forEach((el, i) => { el.style.opacity = me.lvl >= SKLV[i] ? 1 : 0.35; el.dataset.lock = me.lvl >= SKLV[i] ? '' : 'Lv' + SKLV[i]; });
     $('pHp').querySelector('.cnt').textContent = inv.filter((i) => i.type === 'potion' && i.kind === 'hp').length;
