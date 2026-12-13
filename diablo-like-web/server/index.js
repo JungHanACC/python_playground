@@ -661,7 +661,7 @@ function bulkSellCmd(p, rest) {
 }
 function autoPotCmd(p) { p.autoPot = !p.autoPot; log(p, p.autoPot ? '🧪 자동 물약 켜짐: 체력 35% 미만이면 체력 물약을 자동 사용(4초 간격). 접속마다 다시 켜야 합니다.' : '🧪 자동 물약 꺼짐.', '#7fe08a'); }
 function whereCmd(p) {
-  { const sl = dgSlotOf(p); if (sl >= 0 && dgInst[sl]) { const i = dgInst[sl]; return log(p, `📍 ${DGS[i.ti].n} · 남은 몬스터 ${i.left}마리 · 보스 ${i.cleared ? '처치 완료' : '생존'} · 남은 시간 ${Math.max(0, Math.round((i.ends - Date.now()) / 1000))}초`, '#aaddff'); } }
+  { const sl = dgSlotOf(p); if (sl >= 0 && dgInst[sl]) { const i = dgInst[sl]; return log(p, `📍 ${DGS[i.ti].n}${i.hard ? ' (악몽)' : ''} · 남은 몬스터 ${i.left}마리 · 보스 ${i.cleared ? '처치 완료' : '생존'} · 남은 시간 ${Math.max(0, Math.round((i.ends - Date.now()) / 1000))}초`, '#aaddff'); } }
   const d = dist(p, TOWN), z = d < 20 ? '초원' : d < 30 ? '메마른 땅' : d < 38 ? '잿빛 황무지' : d < 43 ? '얼음 지대' : '지옥';
   const dir = ['동', '남동', '남', '남서', '서', '북서', '북', '북동'][Math.round(((Math.atan2(p.y - TOWN.y, p.x - TOWN.x) * 180 / Math.PI + 360) % 360) / 45) % 8];
   log(p, inTown(p) ? '📍 마을 안' : `📍 ${z} · 마을에서 ${dir}쪽 ${Math.round(d)}칸 · 좌표 (${Math.round(p.x)}, ${Math.round(p.y)})`, '#aaddff');
@@ -1029,27 +1029,28 @@ function dgClose(sl) {
   dgInst[sl] = null;
 }
 function dgSpawn(inst) {
-  const D = DGS[inst.ti], L = DGLAY[inst.slot], pool = L.cells.filter((c) => c.d >= 9 && Math.hypot(L.ox + c.x + .5 - L.boss.x, L.oy + c.y + .5 - L.boss.y) > 6);
+  const hb = inst.hard ? 6 : 0, D0 = DGS[inst.ti], D = { ...D0, base: D0.base + hb, bossLvl: D0.bossLvl + hb }, L = DGLAY[inst.slot], pool = L.cells.filter((c) => c.d >= 9 && Math.hypot(L.ox + c.x + .5 - L.boss.x, L.oy + c.y + .5 - L.boss.y) > 6);
   for (let i = 0; i < D.count && pool.length; i++) { const c = pick(pool), m = spawnMonster({ x: L.ox + c.x + .5, y: L.oy + c.y + .5 }, pick(D.mon), 0, false, D.base + ri(0, 2)); if (D.frost && !m.elite && rnd() < 0.35) m.affix = 'frost'; m.pack = true; }
   const b = spawnMonster(L.boss, 'boss', D.bossV, false, D.bossLvl); b.pack = true; inst.boss = b.id;
   const near = L.cells.filter((c) => { const d = Math.hypot(L.ox + c.x + .5 - L.boss.x, L.oy + c.y + .5 - L.boss.y); return d > 2 && d < 5; });
   for (let i = 0; i < 4 && near.length; i++) { const c = pick(near), g = spawnMonster({ x: L.ox + c.x + .5, y: L.oy + c.y + .5 }, pick(D.mon), 0, true, D.base + 3); g.pack = true; }
 }
-function enterDungeon(p, ti) {
+function enterDungeon(p, ti, hard) {
   const D = DGS[ti]; if (!D || p.dead) return;
   if (dgSlotOf(p) >= 0) return log(p, '이미 던전 안에 있습니다. (🏠로 귀환)', '#ff8855');
   if (!inTown(p)) return log(p, '던전은 마을에서만 입장할 수 있습니다.', '#ff8855');
-  if (p.level < D.req) return log(p, `${D.n}은(는) Lv.${D.req} 이상만 입장할 수 있습니다.`, '#ff8855');
-  const group = [p, ...partyOf(p).filter((q) => q !== p && !q.dead && inTown(q) && q.level >= D.req)];
+  hard = hard ? 1 : 0; const need = D.req + (hard ? 5 : 0);
+  if (p.level < need) return log(p, `${D.n}${hard ? ' (악몽)' : ''}은(는) Lv.${need} 이상만 입장할 수 있습니다.`, '#ff8855');
+  const group = [p, ...partyOf(p).filter((q) => q !== p && !q.dead && inTown(q) && q.level >= need)];
   let inst = null;
-  for (const q of partyOf(p)) { const sl = dgSlotOf(q); if (sl >= 0 && dgInst[sl] && dgInst[sl].ti === ti && !dgInst[sl].cleared) { inst = dgInst[sl]; break; } }
+  for (const q of partyOf(p)) { const sl = dgSlotOf(q); if (sl >= 0 && dgInst[sl] && dgInst[sl].ti === ti && !!dgInst[sl].hard === !!hard && !dgInst[sl].cleared) { inst = dgInst[sl]; break; } }
   if (!inst) {
     const sl = [ti, ti + 4].find((x) => !dgInst[x]);
     if (sl === undefined) return log(p, '이 던전은 지금 다른 파티가 모두 사용 중입니다. 잠시 후 다시 시도해 주세요.', '#ff8855');
-    inst = { slot: sl, ti, ends: Date.now() + DG_MIN * 60000, boss: 0, cleared: false, left: 0 }; dgInst[sl] = inst; dgSpawn(inst);
+    inst = { slot: sl, ti, hard, ends: Date.now() + DG_MIN * 60000, boss: 0, cleared: false, left: 0 }; dgInst[sl] = inst; dgSpawn(inst);
   }
   const L = DGLAY[inst.slot];
-  for (const q of group) { q.x = L.start.x + rnd() - .5; q.y = L.start.y + rnd() - .5; q.path = null; q.order = null; q.recall = 0; q.dirty = true; log(q, `🏰 ${D.n} 입장! 제한 시간 ${DG_MIN}분. 안쪽 깊은 곳의 보스를 처치하세요. (🏠로 귀환)`, '#ffd24a'); }
+  for (const q of group) { q.x = L.start.x + rnd() - .5; q.y = L.start.y + rnd() - .5; q.path = null; q.order = null; q.recall = 0; q.dirty = true; log(q, `🏰 ${D.n} ${hard ? ' (악몽)' : ''} 입장! 제한 시간 ${DG_MIN}분. 안쪽 깊은 곳의 보스를 처치하세요. (🏠로 귀환)`, '#ffd24a'); }
   if (group.length > 1) log(p, `👥 파티원 ${group.length - 1}명이 함께 입장했습니다.`, '#9be3ff');
 }
 setInterval(() => {
@@ -1070,8 +1071,8 @@ function dgKill(m) {
   const sl = dgSlotOf(m), inst = dgInst[sl]; if (!inst || m.id !== inst.boss) return;
   inst.cleared = true; inst.ends = Math.min(inst.ends, Date.now() + 180000);
   const D = DGS[inst.ti];
-  for (let i = 0; i < 3; i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(1, m.lvl), 'rare', true, 60));
-  const g = 150 * m.lvl; addDrop(m.x, m.y + 1, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' });
+  for (let i = 0; i < (inst.hard ? 5 : 3); i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(1, m.lvl), i === 0 && inst.hard ? 'unique' : 'rare', true, inst.hard ? 100 : 60));
+  const g = 150 * m.lvl * (inst.hard ? 2 : 1); addDrop(m.x, m.y + 1, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' });
   for (const q of dgMembers(sl)) { q.ach.dungeons = (q.ach.dungeons | 0) + 1; q.fateFree = Math.min(3, (q.fateFree | 0) + 1); checkAch(q); log(q, `🃏 무료 운명 카드 1장을 받았습니다. (🎒→🏘마을→운명 카드)`, '#ffd24a'); log(q, `🏆 ${D.n} 클리어! 보물이 떨어졌습니다. 3분 뒤 자동으로 마을로 돌아갑니다.`, '#ffd24a'); q.dirty = true; }
   broadcastChat(null, `🏰 ${D.n}이(가) 클리어되었습니다!`);
 }
@@ -1238,7 +1239,7 @@ setInterval(() => {
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
       t: 's', tick: tickN, bm: bloodMoon ? 1 : 0,
-      me: { ft: p.fate ? [(fateOf(p) || {}).n, Math.ceil(p.fate.t)] : undefined, dg: (() => { const sl = dgSlotOf(p), i = sl >= 0 ? dgInst[sl] : null; return i ? [i.ti, Math.max(0, Math.round((i.ends - Date.now()) / 1000)), i.left, i.cleared ? 1 : 0] : undefined; })(), x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4, 5].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
+      me: { ft: p.fate ? [(fateOf(p) || {}).n, Math.ceil(p.fate.t)] : undefined, dg: (() => { const sl = dgSlotOf(p), i = sl >= 0 ? dgInst[sl] : null; return i ? [i.ti, Math.max(0, Math.round((i.ends - Date.now()) / 1000)), i.left, i.cleared ? 1 : 0, i.hard ? 1 : 0] : undefined; })(), x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4, 5].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], sh: [], ch: [], pt: [], hb: [], mz: meteorDots(), bz: bossDots(), ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, mt: q.mounted ? q.mount : 0, g: q.guild || '', ti: q.title || '', dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
@@ -1330,7 +1331,7 @@ wss.on('connection', (ws) => {
         p.gold -= cost; const pot = genPotion(p.level); pot.kind = msg.kind === 'mp' ? 'mp' : 'hp'; pot.name = pot.kind === 'hp' ? 'Healing Potion' : 'Mana Potion'; pot.amt = 40 + p.level * 12; p.inv.push(pot); p.dirty = true; savePlayer(p); break; }
       case 'stat': { const k = msg.k; if (!['str', 'dex', 'vit', 'ene'].includes(k) || statPoints(p) <= 0) break; p.stats[k]++; recalc(p); p.dirty = true; savePlayer(p); break; }
       case 'cls': { const c = msg.c | 0; if (!CLASSES[c] || c === (p.cls | 0) || c === 0) break; if (!inTown(p)) { log(p, '직업은 마을에서만 바꿀 수 있습니다.', '#ff8855'); break; } const cost = (p.cls | 0) ? 300 * p.level : 0; if (p.gold < cost) { log(p, `직업을 바꾸려면 ${cost}G가 필요합니다.`, '#ff8855'); break; } p.gold -= cost; p.cls = c; p.warcry = 0; p.shield = 0; p.dirty = true; recalc(p); savePlayer(p); sendInv(p); log(p, `🎓 ${CLASSES[c].n}(으)로 전직했습니다!${cost ? ' (-' + cost + 'G)' : ''}`, '#ffd24a'); broadcastChat(null, `🎓 ${p.name} 님이 ${CLASSES[c].n}(으)로 전직했습니다!`); break; }
-      case 'dg': enterDungeon(p, msg.k | 0); break;
+      case 'dg': enterDungeon(p, msg.k | 0, msg.h); break;
       case 'fate': fateCmd(p); break;
       case 'fatepick': fatePick(p, msg.i | 0); break;
       case 'skup': { const k = msg.n | 0; if (!SKILLS[k] || skillPoints(p) <= 0 || p.skills[k] >= 10) break; p.skills[k]++; p.dirty = true; savePlayer(p); break; }
