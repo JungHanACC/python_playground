@@ -489,7 +489,7 @@ function recalc(p) {
   const sc = setCounts(p); p.sets = [];
   for (const id in sc) { const S = SETS[id], n = sc[id]; p.sets.push({ n: S.n, c: n, t2: S.t2, t3: S.t3 }); for (const [need, b] of [[2, S.b2], [3, S.b3]]) if (n >= need) { dmg += b.dmg || 0; def += b.def || 0; hp += b.hp || 0; mp += b.mp || 0; p.crit += b.crit || 0; p.ls += b.ls || 0; } }
   const tb = talBonus(p); dmg *= 1 + tb.dmgp; hp = Math.round(hp * (1 + tb.hpp)); def = Math.round(def * (1 + tb.defp)); p.crit += tb.crit; p.ls += tb.ls; p.mf += tb.mf;
-  { const cm = CLASSES[p.cls | 0] || CLASSES[0]; dmg *= cm.dm; hp = Math.round(hp * cm.hm); mp = Math.round(mp * cm.mm); }
+  { const cm = CLASSES[p.cls | 0] || CLASSES[0]; dmg *= cm.dm; hp = Math.round(hp * cm.hm); mp = Math.round(mp * cm.mm); if (p.cls === 1) def = Math.round(def * 1.2); if (p.cls === 3) p.crit += 10; }
   { const f = fateOf(p); if (f) { dmg *= f.dm || 1; hp = Math.round(hp * (f.hm || 1)); mp = Math.round(mp * (f.mm || 1)); def = Math.round(def * (f.defm || 1)); p.ls += f.ls || 0; p.mf += f.mf || 0; p.crit += f.crit || 0; } }
   if (p.buff && p.buff.k === 'power') dmg *= 1.4;
   if (p.warcry > 0) dmg *= 1.3;
@@ -1099,7 +1099,7 @@ function stepPlayer(p) {
   if (p.shieldT > 0) { p.shieldT -= DT; if (p.shieldT <= 0) { p.shield = 0; p.shieldT = 0; } }
   if (p.poison > 0) { p.poison = Math.max(0, p.poison - DT); if (!p.dead && !inTown(p)) { p.poisonAcc = (p.poisonAcc || 0) + (p.poisonDps || 1) * DT; if (p.poisonAcc >= 1) { const t = Math.floor(p.poisonAcc); p.poisonAcc -= t; p.hp = Math.max(1, p.hp - t); events.push({ t: 'dmg', x: p.x, y: p.y, v: t, k: 'p' }); } } else if (inTown(p)) p.poison = 0; }
   p.regen += DT;
-  if (p.regen >= 1) { p.regen = 0; const f = inTown(p) ? 0.12 : 0.015; p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * f)); p.mp = Math.min(p.maxmp, p.mp + Math.ceil(p.maxmp * (inTown(p) ? 0.12 : 0.05))); }
+  if (p.regen >= 1) { p.regen = 0; const f = inTown(p) ? 0.12 : 0.015 * (p.cls === 4 ? 2.5 : 1); p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * f)); p.mp = Math.min(p.maxmp, p.mp + Math.ceil(p.maxmp * (inTown(p) ? 0.12 : 0.05 * (p.cls === 2 ? 2 : 1)))); }
   for (const d of drops.values()) if (d.item.type === 'gold' && Math.abs(d.x - p.x) < 1.3 && Math.abs(d.y - p.y) < 1.3) pickUp(p, d);
   const o = p.order; p.moving = false;
   let goal = null, reach = 0.2;
