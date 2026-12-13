@@ -558,6 +558,7 @@ const Snd = (() => {
       mg.fillStyle = '#ffe14a'; for (const [mx, my] of meteors) mg.fillRect(mx - 1, my - 1, 3, 3);
       for (const [bx, by, bv] of bossDots) { mg.fillStyle = ['#ff3030', '#ff40a0', '#60c0ff', '#ff9a30'][bv] || '#ff3030'; mg.fillRect(bx - 2, by - 2, 5, 5); mg.strokeStyle = '#fff'; mg.lineWidth = 1; mg.strokeRect(bx - 2.5, by - 2.5, 6, 6); }
     }
+    if (inDg && me.dg && me.dg[5]) { const bx = X(me.dg[5][0]), by = Y(me.dg[5][1]); mg.fillStyle = '#ff40a0'; mg.fillRect(bx - 3, by - 3, 7, 7); mg.strokeStyle = '#fff'; mg.lineWidth = 1; mg.strokeRect(bx - 3.5, by - 3.5, 8, 8); }
     mg.fillStyle = '#5ac8ff'; for (const p of players.values()) if (p.id !== myId) mg.fillRect(Math.floor(X(p.x)) - 1, Math.floor(Y(p.y)) - 1, 3, 3);
     mg.fillStyle = '#ffd24a'; mg.fillRect(Math.floor(X(me.x)) - 1, Math.floor(Y(me.y)) - 1, 3, 3);
   }
