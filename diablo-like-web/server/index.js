@@ -1350,6 +1350,7 @@ wss.on('connection', (ws) => {
       case 'stat': { const k = msg.k; if (!['str', 'dex', 'vit', 'ene'].includes(k) || statPoints(p) <= 0) break; p.stats[k]++; recalc(p); p.dirty = true; savePlayer(p); break; }
       case 'cls': { const c = msg.c | 0; if (!CLASSES[c] || c === (p.cls | 0) || c === 0) break; if (!inTown(p)) { log(p, '직업은 마을에서만 바꿀 수 있습니다.', '#ff8855'); break; } const cost = (p.cls | 0) ? 300 * p.level : 0; if (p.gold < cost) { log(p, `직업을 바꾸려면 ${cost}G가 필요합니다.`, '#ff8855'); break; } p.gold -= cost; p.cls = c; p.warcry = 0; p.shield = 0; p.dirty = true; recalc(p); savePlayer(p); sendInv(p); log(p, `🎓 ${CLASSES[c].n}(으)로 전직했습니다!${cost ? ' (-' + cost + 'G)' : ''}`, '#ffd24a'); broadcastChat(null, `🎓 ${p.name} 님이 ${CLASSES[c].n}(으)로 전직했습니다!`); break; }
       case 'dg': enterDungeon(p, msg.k | 0, msg.h); break;
+      case 'lfg': { const k = msg.k | 0, D = DGS[k]; if (!D || p.dead) break; if (Date.now() - (p.lastLfg || 0) < 30000) { log(p, '모집 공지는 30초에 한 번만 할 수 있습니다.', '#ff8855'); break; } p.lastLfg = Date.now(); broadcastChat(null, `📢 [파티 모집] ${p.name} (Lv${p.level} ${(CLASSES[p.cls | 0] || CLASSES[0]).n}) 님이 ${D.n}${msg.h ? ' 악몽' : ''} 파티원을 모집합니다! (귓속말 또는 /파티 ${p.name})`); break; }
       case 'fate': fateCmd(p); break;
       case 'fatepick': fatePick(p, msg.i | 0); break;
       case 'skup': { const k = msg.n | 0; if (!SKILLS[k] || skillPoints(p) <= 0 || p.skills[k] >= 10) break; p.skills[k]++; p.dirty = true; savePlayer(p); break; }
