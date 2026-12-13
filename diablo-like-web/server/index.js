@@ -1155,6 +1155,7 @@ function stepMonster(m) {
     for (const p of players.values()) { if (p.dead || inTown(p)) continue; const d = dist(p, m); if (d < bd) { bd = d; tgt = p; } }
     if (tgt) m.target = tgt.id;
   }
+  if (m.type === 'boss' && !m.adds && m.hp < m.maxhp * 0.5 && m.y >= WH) { const sl = dgSlotOf(m), inst = dgInst[sl]; if (inst) { m.adds = true; const D = DGS[inst.ti]; for (let i = 0; i < 4; i++) { const sp = { x: m.x + rnd() * 4 - 2, y: m.y + rnd() * 4 - 2 }; if (solid(sp.x, sp.y)) continue; const g = spawnMonster(sp, pick(D.mon), 0, true, D.base + (inst.hard ? 6 : 0) + 3); g.pack = true; } for (const q of dgMembers(sl)) log(q, '💢 보스가 분노하며 부하들을 불러냈습니다!', '#ff7a5a'); events.push({ t: 'boom', x: m.x, y: m.y }); } }
   if (m.type === 'boss' && tgt) { // telegraphed slam + enrage phase
     const bd = dist(tgt, m);
     if (m.slamT > 0) { m.slamT -= DT; if (m.slamT <= 0) { for (const q of players.values()) if (!q.dead && dist(q, m.slamPos) < 3.2) hurtPlayer(q, m.dmg * 1.8, m); events.push({ t: 'slam', x: m.slamPos.x, y: m.slamPos.y }); } }
