@@ -85,9 +85,12 @@ const Snd = (() => {
   const KRRE = new RegExp(Object.keys(KRW).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
   const KRSRE = new RegExp('^(.*) (' + Object.keys(KRSUF).join('|') + ')$');
   function kr(s) {
-    if (typeof s !== 'string' || !/[A-Za-z]/.test(s)) return s;
+    if (typeof s !== 'string') return s;
+    if (s.indexOf('(') >= 0) s = s.replace(/([가-힣])(은\(는\)|이\(가\)|을\(를\)|과\(와\))/g, (_, c, j) => c + (((c.charCodeAt(0) - 0xac00) % 28) ? j[0] : j[2]));
+    if (!/[A-Za-z]/.test(s)) return s;
     let suf = ''; const mm = KRSRE.exec(s); if (mm) { s = mm[1]; suf = KRSUF[mm[2]] + ' '; }
-    return suf + s.replace(KRRE, (w) => KRW[w]);
+    const JP = { '을': ['을', '를'], '를': ['을', '를'], '은': ['은', '는'], '는': ['은', '는'], '이': ['이', '가'], '가': ['이', '가'], '과': ['과', '와'], '와': ['과', '와'] };
+    return suf + s.replace(KRRE, (w) => KRW[w] + '\u0001').replace(/([가-힣])\u0001([을를은는이가과와])(?![가-힣])/g, (_, c, j) => c + JP[j][((c.charCodeAt(0) - 0xac00) % 28) ? 0 : 1]).replace(/\u0001/g, '');
   }
   const krItems = (a) => { if (Array.isArray(a)) for (const it of a) if (it && it.name) it.name = kr(it.name); };
   const skInfo = (i) => ((CLSK[pcls] || {}).sk || DEFSK)[i];
@@ -101,7 +104,7 @@ const Snd = (() => {
   function applyCls() { document.querySelectorAll('.slot[data-s]').forEach((el, i) => { const [ic, nm, ds] = skInfo(i); if (el.firstChild && el.firstChild.nodeType === 3) el.firstChild.nodeValue = ic; el.title = nm + ' — ' + ds; }); }
   let trade = null, psets = [], achDefs = [], ach = { ids: [], kills: 0 };
   let inv = [], equip = {}, gold = 0, pdmg = 0, pdef = 0, pcrit = 0, pls = 0, pmf = 0, lastGold = 0, lastInvN = 0;
-  let fx = [], parts = [], shake = 0, corpses = [], amb = [];
+  let shX = 0, shY = 0, fx = [], parts = [], shake = 0, corpses = [], amb = [];
   const NPCS = [{ n: '상인', ox: 3, oy: -2.5, hue: 35, a: 'magic', h: 'normal' }, { n: '대장장이', ox: -3.5, oy: -2, hue: 5, a: 'rare', h: '' }];
   let cam = { x: 40.5, y: 40.5 }, tNow = 0, camInit = false;
   let bossDots = [], meteors = [], rainA = 0, nightA = 0, bloodMoon = false, herbsV = [], pets = [], chs = [], shrs = [], hasMount = false, wps = [], touchMode = false, sellMode = false, stashMode = false, stash = [];
@@ -422,7 +425,7 @@ const Snd = (() => {
   const dropKind = (d) => d.ty === 'gold' ? 'gold' : d.ty === 'potion' ? 'potion-' + d.sl : 'gear';
   function text(t, x, y, col, size = 8, align = 'center') {
     const m = ctx.getTransform(), kx = tcv.width / cv.width; tctx.setTransform(m.a * kx, m.b * kx, m.c * kx, m.d * kx, m.e * kx, m.f * kx);
-    tctx.font = `bold ${Math.round(size * 1.15)}px ${TFONT}`; tctx.textAlign = align; tctx.lineJoin = 'round'; tctx.lineWidth = 2.6; tctx.strokeStyle = '#000'; tctx.strokeText(t, x, y + 1); tctx.fillStyle = col; tctx.fillText(t, x, y + 1);
+    tctx.globalAlpha = ctx.globalAlpha; tctx.font = `bold ${Math.round(size * 1.15)}px ${TFONT}`; tctx.textAlign = align; tctx.lineJoin = 'round'; tctx.lineWidth = 2.6; tctx.strokeStyle = '#000'; tctx.strokeText(t, x, y + 1); tctx.fillStyle = col; tctx.fillText(t, x, y + 1);
   }
   function drawSprite(img, sx, sy, flip, yoff = 2) {
     ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(sx, sy, img.width / 4, 3, 0, 0, 6.3); ctx.fill();
@@ -444,7 +447,7 @@ const Snd = (() => {
     if (!camInit) { cam.x = tx; cam.y = ty; camInit = true; } else { cam.x += (tx - cam.x) * (1 - Math.exp(-dt * 12)); cam.y += (ty - cam.y) * (1 - Math.exp(-dt * 12)); }
     if (holding && !me.dead) doClick(false);
     updateHover();
-    ctx.save(); if (shake > 0.2) { ctx.translate(Math.round((Math.random() - .5) * shake), Math.round((Math.random() - .5) * shake)); shake *= 0.88; } else shake = 0;
+    ctx.save(); shX = shY = 0; if (shake > 0.2) { shX = Math.round((Math.random() - .5) * shake); shY = Math.round((Math.random() - .5) * shake); ctx.translate(shX, shY); shake *= 0.88; } else shake = 0;
     ctx.fillStyle = '#050403'; ctx.fillRect(-8, -8, VW + 16, VH + 16);
     const cx = Math.floor(cam.x), cy = Math.floor(cam.y), R = 19;
     const objs = [];
@@ -490,7 +493,7 @@ const Snd = (() => {
     const pdt = Math.min(0.1, (performance.now() - projT) / 1000);
     for (const pr of projs) {
       const x = pr.x + pr.vx * pdt, y = pr.y + pr.vy * pdt, [sx, sy] = S(x, y);
-      if (pr.h) { ctx.fillStyle = '#d8d0b0'; ctx.fillRect(sx - 3, sy - 9, 6, 1); ctx.fillStyle = '#c33'; ctx.fillRect(sx + 2, sy - 10, 2, 3); continue; }
+      if (pr.h) { const [ax, ay] = S(x + pr.vx * 0.05, y + pr.vy * 0.05); let dx = ax - sx, dy = ay - sy; const L = Math.hypot(dx, dy) || 1; dx = dx / L * 4; dy = dy / L * 4; ctx.strokeStyle = '#d8d0b0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx - dx, sy - 9 - dy); ctx.lineTo(sx + dx, sy - 9 + dy); ctx.stroke(); ctx.fillStyle = '#c33'; ctx.fillRect(Math.round(sx + dx) - 1, Math.round(sy - 9 + dy) - 1, 3, 3); continue; }
       ctx.fillStyle = '#ff7a1a'; ctx.fillRect(sx - 2, sy - 10, 4, 4); ctx.fillStyle = '#ffe9a0'; ctx.fillRect(sx - 1, sy - 9, 2, 2);
       if (Math.random() < 0.9) parts.push({ x, y, z: 8, vx: 0, vy: 0, vz: 6, t: 0, life: 0.3, col: Math.random() < .5 ? '#ff9a2a' : '#ffd25a', sz: 1 });
     }
@@ -518,7 +521,7 @@ const Snd = (() => {
     for (const [ox, oy] of TORCHES) { const [tx2, ty2] = S(town.x + ox, town.y + oy); if (tx2 > -60 && tx2 < VW + 60 && ty2 > -60 && ty2 < VH + 60) glow(tx2, ty2 - 26, 70 + Math.sin(tNow * 8 + tx2) * 3, 0.85); }
     for (const pr of projs) { if (pr.h) continue; const [sx, sy] = S(pr.x, pr.y); glow(sx, sy - 10, 60, 0.9); }
     for (const f of fx) if (f.k === 'nova' || f.k === 'lvl') { const [sx, sy] = S(f.x, f.y); glow(sx, sy - 10, 80, 0.7); }
-    ctx.drawImage(light, -8, -8, VW + 16, VH + 16);
+    ctx.drawImage(light, 0, 0, VW, VH);
     // ambient motes: fireflies in the forest, dust on the wastes, embers in hell
     const az = zone[Math.min(H - 1, Math.max(0, Math.floor(cam.y))) * W + Math.min(W - 1, Math.max(0, Math.floor(cam.x)))];
     Snd.ambient(az);
@@ -538,7 +541,8 @@ const Snd = (() => {
       const pu = 0.35 + 0.15 * Math.sin(tNow * 6) , g = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.75);
       g.addColorStop(0, 'rgba(160,0,0,0)'); g.addColorStop(1, `rgba(160,0,0,${pu})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
     }
-    // overlays: names, hp bars, damage text
+    // overlays: names, hp bars, damage text (shake together with the world)
+    ctx.save(); ctx.translate(shX, shY);
     for (const m of monsters.values()) {
       const [sx, sy] = S(m.dx, m.dy), img = monImg(m), isH = hover && hover.mon === m;
       if (m.hp < m.mh || isH || m.ty === 'boss' || m.e) { hpBar(sx, sy - img.height - 4, m.hp / m.mh, m.ty === 'boss' ? 30 : 18); }
@@ -547,6 +551,7 @@ const Snd = (() => {
     for (const p of players.values()) { const [sx, sy] = S(p.dx, p.dy); if (p.bubble && performance.now() < p.bubble.until) { tctx.font = `bold 9px ${TFONT}`; const bw = tctx.measureText(p.bubble.text).width + 8; ctx.fillStyle = '#000d'; ctx.fillRect(sx - bw / 2, sy - 62, bw, 12); ctx.strokeStyle = '#d8b45a'; ctx.strokeRect(sx - bw / 2 + .5, sy - 61.5, bw - 1, 11); text(p.bubble.text, sx, sy - 53, '#ffffff'); } text((p.c ? ['', '🛡', '🔮', '🏹', '✝'][p.c] + ' ' : '') + (p.ti ? '[' + p.ti + '] ' : '') + (p.g ? '<' + p.g + '> ' : '') + p.n, sx, sy - 36, p.id === myId ? '#ffd24a' : '#9fd0ff'); if (p.id !== myId) hpBar(sx, sy - 34 + 2, p.hp / p.mh, 18, '#3cc050'); }
     for (const d of drops) { const [sx, sy] = S(d.x, d.y); if (d.r !== 'normal' || (hover && hover.drop === d) || d.ty === 'potion') text(d.n, sx, sy - 18, RCOL[d.r] || '#fff', 7); }
     for (const f of fx) if (f.k === 'txt') { const [sx, sy] = S(f.x, f.y), u = f.t / f.life; ctx.globalAlpha = 1 - u * u; text(f.text, sx, sy - 30 - u * 22, f.col, f.big ? 12 : 9); ctx.globalAlpha = 1; }
+    ctx.restore();
     // minimap
     drawMini();
     if (frame.n++ % 6 === 0) updateHud();
@@ -566,7 +571,7 @@ const Snd = (() => {
       ctx.fillStyle = i % 3 === 0 ? '#ffe27a' : i % 3 === 1 ? '#ff9a2a' : '#d8461a';
       ctx.fillRect(sx - 4 + i * 1.6 + Math.sin(ph * 0.7), sy - 3 - h, 2, h);
     }
-    text('모닥불 (안전 지대)', sx, sy + 14, '#caa66a', 7);
+    { const near = Math.hypot(sx - S(cam.x, cam.y)[0], sy - S(cam.x, cam.y)[1]) < 36, ga = ctx.globalAlpha; ctx.globalAlpha = near ? 0.25 : 1; text('모닥불 (안전 지대)', sx, sy + 20, '#caa66a', 7); ctx.globalAlpha = ga; }
   }
   const mini = $('mini'), mg = mini.getContext('2d');
   function drawMini() {
