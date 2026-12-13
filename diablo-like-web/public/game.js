@@ -46,6 +46,9 @@ const Snd = (() => {
   const cv = $('game'), ctx = cv.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   const light = document.createElement('canvas'); const lctx = light.getContext('2d');
+  // Text is drawn on a separate full-resolution canvas so Korean glyphs stay sharp (the game canvas is low-res and scaled up).
+  const tcv = document.createElement('canvas'); tcv.id = 'txt'; tcv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; cv.after(tcv); const tctx = tcv.getContext('2d');
+  const TFONT = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",sans-serif';
   let scale = 2;
   // Fill the whole window (desktop, phone portrait/landscape): pick a pixel scale, derive the logical resolution from it.
   function resize() {
@@ -53,6 +56,7 @@ const Snd = (() => {
     VW = Math.ceil(innerWidth / scale); VH = Math.ceil(innerHeight / scale);
     cv.width = light.width = VW; cv.height = light.height = VH; ctx.imageSmoothingEnabled = false;
     cv.style.width = VW * scale + 'px'; cv.style.height = VH * scale + 'px';
+    { const dpr = Math.min(3, window.devicePixelRatio || 1); tcv.width = Math.round(VW * scale * dpr); tcv.height = Math.round(VH * scale * dpr); tcv.style.width = VW * scale + 'px'; tcv.style.height = VH * scale + 'px'; }
     document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches || innerWidth < 820);
   }
   addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200)); resize();
@@ -401,8 +405,8 @@ const Snd = (() => {
   const monImg = (m) => { const set = Sprites.mon[m.v === 3 ? 'boss4' : m.v === 2 ? 'boss3' : m.v ? 'boss2' : m.ty]; return set[m.f !== undefined ? (m.a ? 3 : m.mv ? 1 + (Math.floor(tNow * 8) % 2) : 0) : 0]; };
   const dropKind = (d) => d.ty === 'gold' ? 'gold' : d.ty === 'potion' ? 'potion-' + d.sl : 'gear';
   function text(t, x, y, col, size = 8, align = 'center') {
-    ctx.font = `bold ${size}px "Courier New", monospace`; ctx.textAlign = align;
-    ctx.fillStyle = '#000'; ctx.fillText(t, x + 1, y + 1); ctx.fillStyle = col; ctx.fillText(t, x, y);
+    const m = ctx.getTransform(), kx = tcv.width / cv.width; tctx.setTransform(m.a * kx, m.b * kx, m.c * kx, m.d * kx, m.e * kx, m.f * kx);
+    tctx.font = `bold ${Math.round(size * 1.15)}px ${TFONT}`; tctx.textAlign = align; tctx.lineJoin = 'round'; tctx.lineWidth = 2.6; tctx.strokeStyle = '#000'; tctx.strokeText(t, x, y + 1); tctx.fillStyle = col; tctx.fillText(t, x, y + 1);
   }
   function drawSprite(img, sx, sy, flip, yoff = 2) {
     ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(sx, sy, img.width / 4, 3, 0, 0, 6.3); ctx.fill();
@@ -415,6 +419,7 @@ const Snd = (() => {
     const dt = Math.min(0.1, (ts - (frame.last || ts)) / 1000); frame.last = ts; tNow = ts / 1000;
     requestAnimationFrame(frame);
     if (!joined || !tiles) return;
+    tctx.setTransform(1, 0, 0, 1, 0, 0); tctx.clearRect(0, 0, tcv.width, tcv.height);
     // smoothing
     const k = 1 - Math.exp(-dt * 16);
     for (const p of players.values()) { p.dx += (p.x - p.dx) * k; p.dy += (p.y - p.dy) * k; }
@@ -523,7 +528,7 @@ const Snd = (() => {
       if (m.hp < m.mh || isH || m.ty === 'boss' || m.e) { hpBar(sx, sy - img.height - 4, m.hp / m.mh, m.ty === 'boss' ? 30 : 18); }
       if (isH || m.e) text(m.n, sx, sy - img.height - 8, m.e ? '#7f9fff' : m.ty === 'boss' ? '#ffcf5a' : '#ffb0a0');
     }
-    for (const p of players.values()) { const [sx, sy] = S(p.dx, p.dy); if (p.bubble && performance.now() < p.bubble.until) { ctx.font = 'bold 8px "Courier New", monospace'; const bw = ctx.measureText(p.bubble.text).width + 8; ctx.fillStyle = '#000d'; ctx.fillRect(sx - bw / 2, sy - 62, bw, 12); ctx.strokeStyle = '#d8b45a'; ctx.strokeRect(sx - bw / 2 + .5, sy - 61.5, bw - 1, 11); text(p.bubble.text, sx, sy - 53, '#ffffff'); } text((p.c ? ['', '🛡', '🔮', '🏹', '✝'][p.c] + ' ' : '') + (p.ti ? '[' + p.ti + '] ' : '') + (p.g ? '<' + p.g + '> ' : '') + p.n, sx, sy - 36, p.id === myId ? '#ffd24a' : '#9fd0ff'); if (p.id !== myId) hpBar(sx, sy - 34 + 2, p.hp / p.mh, 18, '#3cc050'); }
+    for (const p of players.values()) { const [sx, sy] = S(p.dx, p.dy); if (p.bubble && performance.now() < p.bubble.until) { tctx.font = `bold 9px ${TFONT}`; const bw = tctx.measureText(p.bubble.text).width + 8; ctx.fillStyle = '#000d'; ctx.fillRect(sx - bw / 2, sy - 62, bw, 12); ctx.strokeStyle = '#d8b45a'; ctx.strokeRect(sx - bw / 2 + .5, sy - 61.5, bw - 1, 11); text(p.bubble.text, sx, sy - 53, '#ffffff'); } text((p.c ? ['', '🛡', '🔮', '🏹', '✝'][p.c] + ' ' : '') + (p.ti ? '[' + p.ti + '] ' : '') + (p.g ? '<' + p.g + '> ' : '') + p.n, sx, sy - 36, p.id === myId ? '#ffd24a' : '#9fd0ff'); if (p.id !== myId) hpBar(sx, sy - 34 + 2, p.hp / p.mh, 18, '#3cc050'); }
     for (const d of drops) { const [sx, sy] = S(d.x, d.y); if (d.r !== 'normal' || (hover && hover.drop === d) || d.ty === 'potion') text(d.n, sx, sy - 18, RCOL[d.r] || '#fff', 7); }
     for (const f of fx) if (f.k === 'txt') { const [sx, sy] = S(f.x, f.y), u = f.t / f.life; ctx.globalAlpha = 1 - u * u; text(f.text, sx, sy - 30 - u * 22, f.col, f.big ? 12 : 9); ctx.globalAlpha = 1; }
     // minimap
