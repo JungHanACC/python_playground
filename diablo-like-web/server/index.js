@@ -416,6 +416,8 @@ const ACH = [
   { id: 'k100', n: '사냥꾼', d: '몬스터 100마리 처치', g: 150, ok: (p) => p.ach.kills >= 100 },
   { id: 'k500', n: '학살자', d: '몬스터 500마리 처치', g: 600, ok: (p) => p.ach.kills >= 500 },
   { id: 'el10', n: '정예 사냥꾼', d: '정예 몬스터 10마리 처치', g: 300, ok: (p) => p.ach.elites >= 10 },
+  { id: 'dgall', n: '던전 마스터', d: '던전 4종 모두 클리어', g: 1500, ok: (p) => (p.ach.dgmask & 15) === 15 },
+  { id: 'dghard', n: '악몽 정복자', d: '악몽 던전 클리어', g: 1500, ok: (p) => p.ach.dghard > 0 },
   { id: 'dungeon', n: '던전 정복자', d: '던전 클리어', g: 600, ok: (p) => p.ach.dungeons >= 1 },
   { id: 'boss', n: '보스 슬레이어', d: '보스 처치', g: 500, ok: (p) => p.ach.bosses >= 1 },
   { id: 'lich', n: '얼음 군주 사냥꾼', d: '프로스트 리치 처치', g: 1500, ok: (p) => p.ach.liches >= 1 },
@@ -522,8 +524,8 @@ function cleanStash(a) {
   return a.filter((it) => it && typeof it === 'object' && typeof it.name === 'string' && (it.type === 'gear' || it.type === 'potion')).slice(0, STASH_BIG).map((it) => { it.id = uid(); return it; });
 }
 function cleanAch(a) {
-  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, kings: 0, hell: 0, rifts: 0, chests: 0, shrines: 0, herbsAll: 0, ice: 0, rares: 0, dungeons: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
-  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'kings', 'hell', 'rifts', 'chests', 'shrines', 'herbsAll', 'ice', 'rares', 'dungeons']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
+  const o = { kills: 0, elites: 0, bosses: 0, queens: 0, liches: 0, kings: 0, hell: 0, rifts: 0, chests: 0, shrines: 0, herbsAll: 0, ice: 0, rares: 0, dungeons: 0, dgmask: 0, dghard: 0, ids: [] }; if (!a || typeof a !== 'object') return o;
+  for (const k of ['kills', 'elites', 'bosses', 'queens', 'liches', 'kings', 'hell', 'rifts', 'chests', 'shrines', 'herbsAll', 'ice', 'rares', 'dungeons', 'dgmask', 'dghard']) o[k] = Math.max(0, Math.min(1e7, a[k] | 0));
   if (Array.isArray(a.ids)) o.ids = a.ids.filter((x) => ACH.some((y) => y.id === x)).filter((x, i, arr) => arr.indexOf(x) === i);
   return o;
 }
@@ -1087,7 +1089,7 @@ function dgKill(m) {
   const D = DGS[inst.ti];
   for (let i = 0; i < (inst.hard ? 5 : 3); i++) addDrop(m.x + rnd() * 2 - 1, m.y + rnd() * 2 - 1, genItem(Math.max(1, m.lvl), i === 0 && inst.hard ? 'unique' : 'rare', true, inst.hard ? 100 : 60));
   const g = 150 * m.lvl * (inst.hard ? 2 : 1); addDrop(m.x, m.y + 1, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' });
-  for (const q of dgMembers(sl)) { q.ach.dungeons = (q.ach.dungeons | 0) + 1; { const day = Math.floor(Date.now() / 86400000); if (!q.dgd || q.dgd.d !== day) q.dgd = { d: day, m: 0 }; if (!(q.dgd.m & (1 << inst.ti))) { q.dgd.m |= 1 << inst.ti; const bg = 300 * q.level; q.gold += bg; gainXp(q, Math.round(xpNext(q.level) * 0.5)); log(q, `🌅 오늘의 첫 ${D.n} 클리어 보너스! +${bg}G, 경험치 보너스`, '#ffd24a'); } } { if (!inst.hard) { if (!q.dgb[inst.ti] || secs < q.dgb[inst.ti]) { const first = !q.dgb[inst.ti]; q.dgb[inst.ti] = secs; log(q, `⏱ 클리어 시간 ${Math.floor(secs / 60)}분 ${secs % 60}초${first ? '' : ' (개인 신기록!)'}`, '#ffd24a'); } else log(q, `⏱ 클리어 시간 ${Math.floor(secs / 60)}분 ${secs % 60}초 (최고 ${Math.floor(q.dgb[inst.ti] / 60)}분 ${q.dgb[inst.ti] % 60}초)`, '#aaddff'); } }
+  for (const q of dgMembers(sl)) { q.ach.dungeons = (q.ach.dungeons | 0) + 1; q.ach.dgmask = (q.ach.dgmask | 0) | (1 << inst.ti); if (inst.hard) q.ach.dghard = (q.ach.dghard | 0) + 1; { const day = Math.floor(Date.now() / 86400000); if (!q.dgd || q.dgd.d !== day) q.dgd = { d: day, m: 0 }; if (!(q.dgd.m & (1 << inst.ti))) { q.dgd.m |= 1 << inst.ti; const bg = 300 * q.level; q.gold += bg; gainXp(q, Math.round(xpNext(q.level) * 0.5)); log(q, `🌅 오늘의 첫 ${D.n} 클리어 보너스! +${bg}G, 경험치 보너스`, '#ffd24a'); } } { if (!inst.hard) { if (!q.dgb[inst.ti] || secs < q.dgb[inst.ti]) { const first = !q.dgb[inst.ti]; q.dgb[inst.ti] = secs; log(q, `⏱ 클리어 시간 ${Math.floor(secs / 60)}분 ${secs % 60}초${first ? '' : ' (개인 신기록!)'}`, '#ffd24a'); } else log(q, `⏱ 클리어 시간 ${Math.floor(secs / 60)}분 ${secs % 60}초 (최고 ${Math.floor(q.dgb[inst.ti] / 60)}분 ${q.dgb[inst.ti] % 60}초)`, '#aaddff'); } }
   q.fateFree = Math.min(3, (q.fateFree | 0) + 1); checkAch(q); log(q, `🃏 무료 운명 카드 1장을 받았습니다. (🎒→🏘마을→운명 카드)`, '#ffd24a'); log(q, `🏆 ${D.n} 클리어! 보물이 떨어졌습니다. 3분 뒤 자동으로 마을로 돌아갑니다.`, '#ffd24a'); q.dirty = true; }
   broadcastChat(null, `🏰 ${D.n}이(가) 클리어되었습니다!`);
 }
