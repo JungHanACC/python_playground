@@ -505,7 +505,7 @@ try { saves = Object.assign(Object.create(null), JSON.parse(fs.readFileSync(SAVE
 let saveTimer = null;
 function writeSaves() { saveTimer = null; const names = Object.keys(saves); if (names.length > MAX_SAVES) { names.sort((a, b) => saves[a].level - saves[b].level).slice(0, names.length - MAX_SAVES).forEach((n) => { if (![...players.values()].some((q) => q.name === n)) delete saves[n]; }); } try { fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true }); fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(saves)); fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE); } catch (e) { console.error('save failed', e.message); } }
 function savePlayer(p) {
-  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, skills: p.skills, quest: p.quest, ach: p.ach, stash: p.stash, wp: p.wp, mount: p.mount, daily: p.daily, rep: p.rep, rested: Math.round(p.rested), guild: p.guild, pet: p.pet, tal: p.tal, diff: p.diff, title: p.title, herbs: p.herbs, login: p.login, bank: p.bank | 0, stashX: p.stashX | 0, cls: p.cls | 0, ff: p.fateFree | 0, dgd: p.dgd, dgb: p.dgb }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
+  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, skills: p.skills, quest: p.quest, ach: p.ach, stash: p.stash, wp: p.wp, mount: p.mount, daily: p.daily, rep: p.rep, rested: Math.round(p.rested), guild: p.guild, pet: p.pet, tal: p.tal, diff: p.diff, title: p.title, herbs: p.herbs, login: p.login, bank: p.bank | 0, stashX: p.stashX | 0, cls: p.cls | 0, ff: p.fateFree | 0, dgd: p.dgd, dgb: p.dgb, dw: p.dw | 0 }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
   const data = JSON.stringify({ name: p.name, ...saves[p.name] }); send(p, { t: 'save', data, sig: signSave(data) });
 }
 
@@ -553,7 +553,7 @@ function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
   if (c && !s) s = c; // browser-held signed save is used only when the server has none (e.g. free hosting restarted); the server save is authoritative so an old blob cannot be replayed
   if (s) { s = sanitizeSave(s); }
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4, 5]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), stash: cleanStash(s && s.stash), wp: cleanWp(s && s.wp), wpTo: null, daily: cleanDaily(s && s.daily), login: cleanLogin(s && s.login), bank: s ? Math.max(0, Math.min(1e9, s.bank | 0)) : 0, cls: s ? Math.max(0, Math.min(4, s.cls | 0)) : 0, fateFree: s ? Math.max(0, Math.min(3, s.ff | 0)) : 0, dgb: [0, 1, 2, 3].map((i) => (s && Array.isArray(s.dgb) ? Math.max(0, Math.min(99999, s.dgb[i] | 0)) : 0)), dgd: s && s.dgd && typeof s.dgd === 'object' ? { d: Math.max(0, s.dgd.d | 0), m: (s.dgd.m | 0) & 15 } : { d: 0, m: 0 }, stashX: s ? Math.max(0, Math.min(5, s.stashX | 0)) : 0, herbs: s && s.herbs > 0 ? Math.min(9999, s.herbs | 0) : 0, title: s && typeof s.title === 'string' ? s.title.slice(0, 12) : '', diff: s && s.diff === 1 ? 1 : 0, tal: (s && Array.isArray(s.tal) ? s.tal : []).slice(0, 3).map((v) => (v === 1 || v === 2 ? v : 0)).concat([0, 0, 0]).slice(0, 3), pet: s && s.pet ? 1 : 0, petOn: false, pe: null, petCd: 0, guild: s && typeof s.guild === 'string' ? s.guild.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8) : '', rested: s && s.rested > 0 ? Math.min(1e7, +s.rested) : 0, rep: s && s.rep > 0 ? Math.min(1e7, s.rep | 0) : 0, mount: s && s.mount ? (s.mount === 2 ? 2 : 1) : 0, mounted: false, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4, 5]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), stash: cleanStash(s && s.stash), wp: cleanWp(s && s.wp), wpTo: null, daily: cleanDaily(s && s.daily), login: cleanLogin(s && s.login), bank: s ? Math.max(0, Math.min(1e9, s.bank | 0)) : 0, cls: s ? Math.max(0, Math.min(4, s.cls | 0)) : 0, fateFree: s ? Math.max(0, Math.min(3, s.ff | 0)) : 0, dgb: [0, 1, 2, 3].map((i) => (s && Array.isArray(s.dgb) ? Math.max(0, Math.min(99999, s.dgb[i] | 0)) : 0)), dw: s ? Math.max(0, Math.min(999999, s.dw | 0)) : 0, dgd: s && s.dgd && typeof s.dgd === 'object' ? { d: Math.max(0, s.dgd.d | 0), m: (s.dgd.m | 0) & 15 } : { d: 0, m: 0 }, stashX: s ? Math.max(0, Math.min(5, s.stashX | 0)) : 0, herbs: s && s.herbs > 0 ? Math.min(9999, s.herbs | 0) : 0, title: s && typeof s.title === 'string' ? s.title.slice(0, 12) : '', diff: s && s.diff === 1 ? 1 : 0, tal: (s && Array.isArray(s.tal) ? s.tal : []).slice(0, 3).map((v) => (v === 1 || v === 2 ? v : 0)).concat([0, 0, 0]).slice(0, 3), pet: s && s.pet ? 1 : 0, petOn: false, pe: null, petCd: 0, guild: s && typeof s.guild === 'string' ? s.guild.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8) : '', rested: s && s.rested > 0 ? Math.min(1e7, +s.rested) : 0, rep: s && s.rep > 0 ? Math.min(1e7, s.rep | 0) : 0, mount: s && s.mount ? (s.mount === 2 ? 2 : 1) : 0, mounted: false, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(msg); stats.bytes += str.length; p.ws.send(str); } }
@@ -809,6 +809,37 @@ function hurtPlayer(p, raw, m) {
     log(p, `${m.name}에게 쓰러졌습니다. (골드 -${lost})`, '#ff5555'); broadcastChat(null, `${p.name} 님이 ${m.name}에게 쓰러졌습니다.`);
   }
 }
+// ---------- PvP duel (button: 결투 신청/수락, 포기) ----------
+const DUEL_RANGE = 8, DUEL_MAX_SEC = 180;
+const duelOf = (p) => p.duel ? players.get(p.duel.id) : null;
+function endDuel(p, winner, why) {
+  const q = duelOf(p); const a = p, b = q;
+  for (const x of [a, b]) if (x) { x.duel = null; x.hp = Math.max(Math.ceil(x.maxhp * 0.5), x.hp); x.dirty = true; }
+  if (winner && b) { winner.dw = (winner.dw | 0) + 1; const l = winner === a ? b : a; broadcastChat(null, `⚔ ${winner.name} 님이 ${l.name} 님과의 결투에서 승리했습니다! (통산 ${winner.dw}승)`); savePlayer(winner); }
+  else for (const x of [a, b]) if (x) log(x, '⚔ 결투가 끝났습니다. ' + (why || ''), '#ffd24a');
+}
+function duelCmd(p) {
+  if (p.dead || p.y >= WH) return log(p, '던전 안에서는 결투할 수 없습니다.', '#ff8855');
+  if (p.duel) return log(p, '이미 결투 중입니다. (🏳 결투 포기 버튼으로 항복)', '#ff8855');
+  const now = Date.now();
+  for (const q of players.values()) if (q !== p && q.duelReq && q.duelReq.id === p.id && now < q.duelReq.until && !q.duel && !q.dead && q.y < WH && dist(p, q) < DUEL_RANGE * 2) {
+    q.duelReq = p.duelReq = null; p.duel = { id: q.id, t: now }; q.duel = { id: p.id, t: now }; p.hp = p.maxhp; q.hp = q.maxhp; p.mp = p.maxmp; q.mp = q.maxmp;
+    for (const x of [p, q]) log(x, '⚔ 결투 시작! 상대를 탭해서 공격하세요. (체력 절반 이하로 회복되며 결투가 끝납니다)', '#ffd24a');
+    broadcastChat(null, `⚔ ${q.name} 님과 ${p.name} 님의 결투가 시작되었습니다!`); return;
+  }
+  let best = null, bd = DUEL_RANGE; for (const q of players.values()) if (q !== p && !q.dead && !q.duel && q.y < WH) { const d = dist(p, q); if (d < bd) { bd = d; best = q; } }
+  if (!best) return log(p, `가까이(${DUEL_RANGE}칸 안)에 결투할 상대가 없습니다.`, '#ff8855');
+  p.duelReq = { id: best.id, until: now + 30000 };
+  log(p, `⚔ ${best.name} 님에게 결투를 신청했습니다. (30초 안에 상대가 ⚔ 결투 버튼을 누르면 시작)`, '#ffd24a');
+  log(best, `⚔ ${p.name} 님이 결투를 신청했습니다! 🏘마을 탭의 ⚔ 결투 버튼으로 수락하세요. (30초)`, '#ffd24a');
+}
+function duelHit(a, b, raw, crit) {
+  if (!a.duel || a.duel.id !== b.id || b.dead || a.dead) return;
+  const dmg = Math.max(1, Math.round(raw * (1 - b.def / (b.def + 30 + a.level * 8)) * 0.6));
+  b.hp -= dmg; events.push({ t: 'dmg', x: b.x, y: b.y, v: dmg, k: 'p', crit: !!crit });
+  if (b.mounted) b.mounted = false;
+  if (b.hp <= 0) { b.hp = 1; endDuel(b, a); }
+}
 function hurtMonster(m, dmg, p, crit) {
   if (m.hp <= 0) return;
   (m.hit || (m.hit = new Set())).add(p.id);
@@ -1054,6 +1085,7 @@ function dgSpawn(inst, n) {
 function enterDungeon(p, ti, hard) {
   const D = DGS[ti]; if (!D || p.dead) return;
   if (dgSlotOf(p) >= 0) return log(p, '이미 던전 안에 있습니다. (🏠로 귀환)', '#ff8855');
+  if (p.duel) return log(p, '결투 중에는 던전에 들어갈 수 없습니다.', '#ff8855');
   if (!inTown(p)) return log(p, '던전은 마을에서만 입장할 수 있습니다.', '#ff8855');
   hard = hard ? 1 : 0; const need = D.req + (hard ? 5 : 0);
   if (p.level < need) return log(p, `${D.n}${hard ? ' (악몽)' : ''}은(는) Lv.${need} 이상만 입장할 수 있습니다.`, '#ff8855');
@@ -1071,6 +1103,7 @@ function enterDungeon(p, ti, hard) {
 }
 setInterval(() => {
   const now = Date.now();
+  for (const p of players.values()) { if (p.duel) { const q = duelOf(p); if (!q || !q.duel || p.dead || q.dead || dist(p, q) > 24 || now - p.duel.t > DUEL_MAX_SEC * 1000) { if (q && q.duel && !q.dead && p.dead) endDuel(p, q); else if (!q || !q.duel) { p.duel = null; } else if (p.id < q.id) endDuel(p, null, '(무승부)'); } } if (p.duelReq && now > p.duelReq.until) p.duelReq = null; }
   for (let sl = 0; sl < DGN; sl++) {
     const inst = dgInst[sl]; if (!inst) continue;
     const mem = dgMembers(sl);
@@ -1122,11 +1155,11 @@ function stepPlayer(p) {
   let goal = null, reach = 0.2;
   if (o) {
     if (o.t === 'attack') {
-      const m = monsters.get(o.id);
-      if (!m) { p.order = null; p.path = null; }
+      const m = monsters.get(o.id) || (p.duel && p.duel.id === o.id ? players.get(o.id) : null);
+      if (!m || (m.ws && (!p.duel || p.duel.id !== m.id))) { p.order = null; p.path = null; }
       else {
         const d = dist(m, p); p.face = (m.x - m.y) - (p.x - p.y) >= 0 ? 1 : -1;
-        if (d <= 1.8) { p.path = null; if (p.atkCd <= 0) { p.atkCd = 0.75 / (1 + p.stats.dex * 0.01); p.atk = 0.28; const crit = rnd() < p.crit / 100; hurtMonster(m, Math.round(p.dmg * (0.85 + rnd() * 0.3) * (crit ? 2 : 1)), p, crit); } }
+        if (d <= 1.8) { p.path = null; if (p.atkCd <= 0) { p.atkCd = 0.75 / (1 + p.stats.dex * 0.01); p.atk = 0.28; const crit = rnd() < p.crit / 100; if (m.ws) duelHit(p, m, Math.round(p.dmg * (0.85 + rnd() * 0.3) * (crit ? 2 : 1)), crit); else hurtMonster(m, Math.round(p.dmg * (0.85 + rnd() * 0.3) * (crit ? 2 : 1)), p, crit); } }
         else if (p.repath <= 0 || !p.path) { p.repath = 0.4; p.path = findPath(p.x, p.y, m.x, m.y); }
       }
     } else if (o.t === 'pickup') {
@@ -1219,6 +1252,7 @@ function stepProjectiles() {
         for (const q of players.values()) if (!q.dead && Math.hypot(q.x - pr.x, q.y - pr.y) < 0.6) { hurtPlayer(q, pr.dmg, pr.mon); dead = true; break; }
         continue;
       }
+      { const ow = players.get(pr.owner), dq = ow && ow.duel ? players.get(ow.duel.id) : null; if (dq && !dq.dead && Math.hypot(dq.x - pr.x, dq.y - pr.y) < 0.7) { duelHit(ow, dq, pr.dmg * (0.85 + rnd() * 0.3), false); events.push({ t: 'boom', x: pr.x, y: pr.y }); dead = true; break; } }
       for (const m of monsters.values()) {
         if (Math.hypot(m.x - pr.x, m.y - pr.y) < 0.7) {
           const owner = players.get(pr.owner);
@@ -1257,7 +1291,7 @@ setInterval(() => {
     const near = (e) => Math.abs(e.x - p.x) < VIEW_R && Math.abs(e.y - p.y) < VIEW_R;
     const st = {
       t: 's', tick: tickN, bm: bloodMoon ? 1 : 0,
-      me: { ft: p.fate ? [(fateOf(p) || {}).n, Math.ceil(p.fate.t)] : undefined, dg: (() => { const sl = dgSlotOf(p), i = sl >= 0 ? dgInst[sl] : null; return i ? [i.ti, Math.max(0, Math.round((i.ends - Date.now()) / 1000)), i.left, i.cleared ? 1 : 0, i.hard ? 1 : 0, (() => { const b = monsters.get(i.boss); return b ? [Math.round(b.x), Math.round(b.y)] : null; })()] : undefined; })(), x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4, 5].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
+      me: { du: p.duel && duelOf(p) ? [duelOf(p).name, Math.round(100 * duelOf(p).hp / duelOf(p).maxhp), duelOf(p).id] : null, dw: p.dw | 0, ft: p.fate ? [(fateOf(p) || {}).n, Math.ceil(p.fate.t)] : undefined, dg: (() => { const sl = dgSlotOf(p), i = sl >= 0 ? dgInst[sl] : null; return i ? [i.ti, Math.max(0, Math.round((i.ends - Date.now()) / 1000)), i.left, i.cleared ? 1 : 0, i.hard ? 1 : 0, (() => { const b = monsters.get(i.boss); return b ? [Math.round(b.x), Math.round(b.y)] : null; })()] : undefined; })(), x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: p.hp, mp: p.mp, maxhp: p.maxhp, maxmp: p.maxmp, xp: p.xp, xpn: xpNext(p.level), lvl: p.level, bk: p.back ? 1 : 0, hbn: p.herbs, df: p.diff, rs: Math.round(p.rested), bf: p.buff ? [p.buff.k, Math.ceil(p.buff.t)] : 0, rp: [repRank(p), p.rep, (REP_RANKS[repRank(p) + 1] || [0])[0]], dq: p.daily.d === dayKey() ? (p.daily.done ? -1 : p.daily.prog) : 0, pm: p.party ? partyOf(p).filter((q) => q !== p).map((q) => ({ n: q.name, hp: q.hp, mh: q.maxhp, l: q.level })) : [], q: [questOf(p).ty, p.quest.prog, questOf(p).n], dead: Math.ceil(p.dead), cd: [1, 2, 3, 4, 5].map((k) => +Math.max(0, p.skillCd[k]).toFixed(1)) },
       p: [], m: [], d: [], pr: [], sh: [], ch: [], pt: [], hb: [], mz: meteorDots(), bz: bossDots(), ev: ev.filter(near),
     };
     for (const q of players.values()) if (near(q)) st.p.push({ id: q.id, n: q.name, x: +q.x.toFixed(2), y: +q.y.toFixed(2), hp: q.hp, mh: q.maxhp, l: q.level, f: q.face, mv: q.moving ? 1 : 0, a: q.atk > 0 ? 1 : 0, mt: q.mounted ? q.mount : 0, g: q.guild || '', ti: q.title || '', c: q.cls | 0, dead: q.dead > 0 ? 1 : 0, hue: q.hue, w: q.equip.weapon ? q.equip.weapon.rarity : '', ar: q.equip.armor ? q.equip.armor.rarity : '', hr: q.equip.helm ? q.equip.helm.rarity : '' });
@@ -1317,7 +1351,9 @@ wss.on('connection', (ws) => {
     if (p.dead) return;
     switch (msg.t) {
       case 'move': if (num(msg.x) && num(msg.y)) { p.order = { t: 'move' }; p.path = findPath(p.x, p.y, clamp(msg.x, 0, W), clamp(msg.y, 0, H)); } break;
-      case 'attack': if (monsters.has(msg.id)) { p.order = { t: 'attack', id: msg.id }; p.path = null; p.repath = 0; } break;
+      case 'duel': duelCmd(p); break;
+      case 'duelx': if (p.duel) { const q = duelOf(p); endDuel(p, q, ''); } break;
+      case 'attack': if (monsters.has(msg.id) || (p.duel && p.duel.id === msg.id)) { p.order = { t: 'attack', id: msg.id }; p.path = null; p.repath = 0; } break;
       case 'pickup': if (drops.has(msg.id)) { p.order = { t: 'pickup', id: msg.id }; p.path = null; } break;
       case 'skill': if (num(msg.x) && num(msg.y)) castSkill(p, msg.n | 0, msg.x, msg.y); break;
       case 'equip': {
@@ -1376,7 +1412,7 @@ wss.on('connection', (ws) => {
   });
   ws.on('close', () => {
     clearInterval(rl);
-    if (p && players.get(p.id) === p) { bets.delete(p.id); for (const [k, v] of bets) if (v.from === p.id) bets.delete(k); if (p.trade) endTrade(p, `${p.name} 님의 접속이 끊겨 거래가 취소되었습니다.`); leaveParty(p); savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
+    if (p && players.get(p.id) === p) { if (p.duel) { const q = duelOf(p); if (q) endDuel(p, q, ''); } bets.delete(p.id); for (const [k, v] of bets) if (v.from === p.id) bets.delete(k); if (p.trade) endTrade(p, `${p.name} 님의 접속이 끊겨 거래가 취소되었습니다.`); leaveParty(p); savePlayer(p); players.delete(p.id); broadcastChat(null, `${p.name} 님이 떠났습니다.`); }
   });
   ws.on('error', () => {});
 });
