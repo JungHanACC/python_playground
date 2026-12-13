@@ -1034,7 +1034,8 @@ function dgClose(sl) {
   for (let i = dgHaz.length - 1; i >= 0; i--) if (dgHaz[i].sl === sl) dgHaz.splice(i, 1);
   dgInst[sl] = null;
 }
-function dgSpawn(inst) {
+function dgSpawn(inst, n) {
+  const before = new Set(monsters.keys());
   const hb = inst.hard ? 6 : 0, D0 = DGS[inst.ti], D = { ...D0, base: D0.base + hb, bossLvl: D0.bossLvl + hb }, L = DGLAY[inst.slot], pool = L.cells.filter((c) => c.d >= 9 && Math.hypot(L.ox + c.x + .5 - L.boss.x, L.oy + c.y + .5 - L.boss.y) > 6);
   for (let i = 0; i < D.count && pool.length; i++) { const c = pick(pool), m = spawnMonster({ x: L.ox + c.x + .5, y: L.oy + c.y + .5 }, pick(D.mon), 0, false, D.base + ri(0, 2)); if (D.frost && !m.elite && rnd() < 0.35) m.affix = 'frost'; m.pack = true; }
   const loot = L.cells.filter((c) => c.d >= 6);
@@ -1044,6 +1045,7 @@ function dgSpawn(inst) {
   const b = spawnMonster(L.boss, 'boss', D.bossV, false, D.bossLvl); b.pack = true; inst.boss = b.id;
   const near = L.cells.filter((c) => { const d = Math.hypot(L.ox + c.x + .5 - L.boss.x, L.oy + c.y + .5 - L.boss.y); return d > 2 && d < 5; });
   for (let i = 0; i < 4 && near.length; i++) { const c = pick(near), g = spawnMonster({ x: L.ox + c.x + .5, y: L.oy + c.y + .5 }, pick(D.mon), 0, true, D.base + 3); g.pack = true; }
+  if (n > 1) { const k = 1 + 0.3 * (n - 1); for (const [id, m] of monsters) if (!before.has(id)) { m.maxhp = Math.round(m.maxhp * k); m.hp = m.maxhp; } }
 }
 function enterDungeon(p, ti, hard) {
   const D = DGS[ti]; if (!D || p.dead) return;
@@ -1057,11 +1059,11 @@ function enterDungeon(p, ti, hard) {
   if (!inst) {
     const sl = [ti, ti + 4].find((x) => !dgInst[x]);
     if (sl === undefined) return log(p, '이 던전은 지금 다른 파티가 모두 사용 중입니다. 잠시 후 다시 시도해 주세요.', '#ff8855');
-    inst = { slot: sl, ti, hard, ends: Date.now() + DG_MIN * 60000, boss: 0, cleared: false, left: 0 }; dgInst[sl] = inst; dgSpawn(inst);
+    inst = { slot: sl, ti, hard, ends: Date.now() + DG_MIN * 60000, boss: 0, cleared: false, left: 0 }; dgInst[sl] = inst; dgSpawn(inst, group.length);
   }
   const L = DGLAY[inst.slot];
   for (const q of group) { q.x = L.start.x + rnd() - .5; q.y = L.start.y + rnd() - .5; q.path = null; q.order = null; q.recall = 0; q.dirty = true; log(q, `🏰 ${D.n} ${hard ? ' (악몽)' : ''} 입장! 제한 시간 ${DG_MIN}분. 안쪽 깊은 곳의 보스를 처치하세요. (🏠로 귀환)`, '#ffd24a'); }
-  if (group.length > 1) log(p, `👥 파티원 ${group.length - 1}명이 함께 입장했습니다.`, '#9be3ff');
+  if (group.length > 1) log(p, `👥 파티원 ${group.length - 1}명이 함께 입장했습니다. (몬스터 체력 +${30 * (group.length - 1)}%)`, '#9be3ff');
 }
 setInterval(() => {
   const now = Date.now();
