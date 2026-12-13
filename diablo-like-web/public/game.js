@@ -94,6 +94,37 @@ const Snd = (() => {
   }
   const krItems = (a) => { if (Array.isArray(a)) for (const it of a) if (it && it.name) it.name = kr(it.name); };
   const skInfo = (i) => ((CLSK[pcls] || {}).sk || DEFSK)[i];
+  let ahTab = 0, ahData = null;
+  function ahSum(it) {
+    if (it.type === 'potion') return (it.kind === 'hp' ? '체력' : it.kind === 'rv' ? '체력·마나' : '마나') + ' ' + it.amt + ' 회복';
+    const a = []; for (const [k, n, sf] of [['dmg', '공격', ''], ['def', '방어', ''], ['hp', '체력', ''], ['mp', '마나', ''], ['crit', '치명', '%'], ['ls', '흡혈', '%'], ['mf', '발견', '%']]) if (it[k]) a.push(n + '+' + it[k] + sf);
+    return (SLOTN[it.slot] || '') + ' iLv' + it.ilvl + ' · ' + a.join(' ');
+  }
+  function showAH(m) {
+    if (m) { ahData = m; for (const e of m.list) e.it.name = kr(e.it.name); for (const x of m.mail) if (x.it) x.it.name = kr(x.it.name); for (const x of m.inv) x.it.name = kr(x.it.name); }
+    const d = ahData; if (!d) return;
+    let ov = document.getElementById('ahOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'ahOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:60;background:#000d;display:flex;flex-direction:column;padding:10px;gap:6px;font-size:13px;color:#ddd'; document.body.appendChild(ov); }
+    ov.style.display = 'flex'; ov.innerHTML = '';
+    const mk = (tag, txt, css, fn) => { const e = document.createElement(tag); e.textContent = txt; if (css) e.style.cssText = css; if (fn) e.onclick = fn; return e; };
+    const bar = mk('div', '', 'display:flex;gap:6px;align-items:center;flex-wrap:wrap');
+    bar.append(mk('b', '🏪 경매장 · 📬 우편  (소지 ' + d.gold + 'G)', 'flex:1;color:#ffd24a'));
+    for (const [i, t] of ['🛒 구매', '💰 등록', '📬 우편 ' + d.mail.length].entries()) bar.append(mk('button', t, 'padding:6px 10px;' + (i === ahTab ? 'outline:2px solid #ffd24a' : ''), () => { ahTab = i; showAH(); }));
+    bar.append(mk('button', '✖ 닫기', 'padding:6px 10px', () => { ov.style.display = 'none'; }));
+    ov.append(bar);
+    const list = mk('div', '', 'flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px'); ov.append(list);
+    const row = (it, right) => { const r = mk('div', '', 'display:flex;gap:6px;align-items:center;background:#1a1208;border:1px solid #5a4a2a;padding:5px'); const l = mk('div', '', 'flex:1;min-width:0'); l.append(mk('div', it.name, 'color:' + (RCOL[it.rarity] || '#fff') + ';font-weight:bold'), mk('div', ahSum(it), 'font-size:11px;color:#9a9')); r.append(l, ...right); list.append(r); };
+    if (ahTab === 0) {
+      if (!d.list.length) list.append(mk('div', '등록된 물건이 없습니다.', 'padding:10px;color:#998'));
+      for (const e of d.list) { const mine = e.s === (curName || ''); row(e.it, [mk('div', e.pr + 'G · ' + e.s + ' · ' + e.h + '시간', 'font-size:11px;color:#cb8'), mine ? mk('button', '회수', 'padding:6px 10px', () => send({ t: 'ah', k: 'cancel', id: e.id })) : mk('button', '구매', 'padding:6px 10px', () => send({ t: 'ah', k: 'buy', id: e.id }))]); }
+    } else if (ahTab === 1) {
+      list.append(mk('div', '가방의 아이템을 눌러 가격을 정해 등록합니다. (수수료 5%, 24시간, 최대 5개)', 'padding:4px;color:#998;font-size:11px'));
+      for (const x of d.inv) row(x.it, [mk('button', '등록', 'padding:6px 10px', () => { const v = window.prompt(x.it.name + ' 가격(골드)?', '100'); if (v === null) return; const pr = Math.floor(+v); if (!(pr >= 1)) return; send({ t: 'ah', k: 'list', i: x.i, price: pr }); })]);
+    } else {
+      if (!d.mail.length) list.append(mk('div', '받을 우편이 없습니다.', 'padding:10px;color:#998'));
+      else list.append(mk('button', '전부 받기', 'padding:8px;align-self:flex-start', () => send({ t: 'ah', k: 'mail', i: -1 })));
+      for (const x of d.mail) { const it = x.it || { name: x.g + ' 골드', rarity: 'normal', type: 'potion', kind: 'hp', amt: 0 }; const r = mk('div', '', 'display:flex;gap:6px;align-items:center;background:#1a1208;border:1px solid #5a4a2a;padding:5px'); r.append(mk('div', '📬 ' + x.f + ' — ' + (x.g ? x.g + '골드 ' : '') + (x.it ? x.it.name : ''), 'flex:1;color:' + (x.it ? RCOL[x.it.rarity] : '#ffd24a')), mk('button', '받기', 'padding:6px 10px', () => send({ t: 'ah', k: 'mail', i: x.i }))); list.append(r); }
+    }
+  }
   function showFate(opts) {
     let ov = document.getElementById('fateOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'fateOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:60;background:#000b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px'; document.body.appendChild(ov); }
     ov.innerHTML = ''; ov.style.display = 'flex';
@@ -162,6 +193,7 @@ const Snd = (() => {
       case 'save': try { localStorage.setItem('dpo-save-' + $('nameIn').value.trim().slice(0, 14), JSON.stringify({ data: m.data, sig: m.sig })); } catch (e) {} break;
       case 'trade': trade = m.end ? null : m; renderTrade(); break;
       case 'fate': showFate(m.opts || []); break;
+      case 'ah': showAH(m); break;
       case 'inv': krItems(m.inv); krItems(m.stash); if (m.equip) for (const k in m.equip) if (m.equip[k]) m.equip[k].name = kr(m.equip[k].name); if ((m.cls | 0) !== pcls) { pcls = m.cls | 0; applyCls(); } hasMount = !!m.mount; if (m.wp) { wps = m.wp; renderWp(); } psets = m.sets || []; stash = m.stash || []; stashCap = 30 + 6 * (m.sx | 0); ach = m.ach || ach; inv = m.inv; equip = m.equip; gold = m.gold; pdmg = m.dmg; pdef = m.def; pcrit = m.crit; pls = m.ls; pmf = m.mf | 0; pstats = m.stats || {}; ppts = m.pts || 0; pskills = m.skills || {}; pspts = m.spts || 0; if (m.gold > lastGold || m.inv.length > lastInvN) Snd.pick(); lastGold = m.gold; lastInvN = m.inv.length; renderPanel(); break;
       case 'log': addLog(kr(m.text), m.color); break;
       case 'rank': showRank(m); break;
@@ -348,7 +380,7 @@ const Snd = (() => {
   { const slots = ['무기', '투구', '갑옷', '신발', '반지'];
     const TABS = [
       ['ℹ️정보', [['새 소식', '/새소식'], ['도움말', '/도움말'], ['내 정보', '/정보'], ['통계', '/통계'], ['랭킹', '/랭킹'], ['처치랭킹', '/랭킹 처치'], ['위치', '/위치'], ['이벤트', '/이벤트'], ['특성', '/특성'], ['칭호', '/칭호'], ['다른 사람 정보', '/정보 ', '플레이어 이름']]],
-      ['🏘마을', [['📦 자동 습득', '@loot'], ['🃏 운명 카드', '@fate'], ['⚔ 결투 신청/수락', '@duel'], ['🏳 결투 포기', '@duelx'], ['낚시', '/낚시'], ['영약', '/영약'], ['가방 정렬', '/정렬'], ['일반 장비 판매', '/정리 일반'], ['마법 이하 판매', '/정리 마법'], ['능력치 초기화', '/초기화'], ['초기화 확인', '/초기화 확인'], ['스킬 초기화', '/스킬초기화'], ['스킬 초기화 확인', '/스킬초기화 확인'], ['창고 확장', '/창고확장'], ['창고 확장 확인', '/창고확장 확인'], ['탈것 강화', '/탈것강화'], ['난이도 보통', '/난이도 보통'], ['난이도 악몽', '/난이도 악몽']]],
+      ['🏘마을', [['🏪 경매장·우편', '@ah'], ['📦 자동 습득', '@loot'], ['🃏 운명 카드', '@fate'], ['⚔ 결투 신청/수락', '@duel'], ['🏳 결투 포기', '@duelx'], ['낚시', '/낚시'], ['영약', '/영약'], ['가방 정렬', '/정렬'], ['일반 장비 판매', '/정리 일반'], ['마법 이하 판매', '/정리 마법'], ['능력치 초기화', '/초기화'], ['초기화 확인', '/초기화 확인'], ['스킬 초기화', '/스킬초기화'], ['스킬 초기화 확인', '/스킬초기화 확인'], ['창고 확장', '/창고확장'], ['창고 확장 확인', '/창고확장 확인'], ['탈것 강화', '/탈것강화'], ['난이도 보통', '/난이도 보통'], ['난이도 악몽', '/난이도 악몽']]],
       ['⚔전투', [['자동물약', '/자동물약'], ['균열 열기', '/균열'], ['조제 1', '/조제 1'], ['조제 3', '/조제 3']].concat(slots.map((s) => ['강화 ' + s, '/강화 ' + s]))],
       ['⚗합성', slots.map((s) => ['합성 ' + s, '/합성 ' + s])],
       ['💰금융', [['잔액', '/잔액'], ['저금', '/저금 ', '저금할 금액 (또는 전부)'], ['출금', '/출금 ', '출금할 금액 (또는 전부)'], ['송금', '/송금 ', '받는 사람 이름과 금액 (예: 철수 500)'], ['내기 신청', '/내기 ', '상대 이름과 금액 (예: 철수 300)'], ['내기 수락', '/내기수락'], ['거래 신청', '/거래 ', '거래할 플레이어 이름'], ['거래 수락', '/거래수락']]],
@@ -357,7 +389,7 @@ const Snd = (() => {
       ['👥소셜', [['파티 초대', '/파티 ', '초대할 플레이어 이름'], ['파티 수락', '/수락'], ['파티 탈퇴', '/탈퇴'], ['길드', '/길드 ', '길드 이름'], ['길드 탈퇴', '/길드탈퇴'], ['귓속말', '/귓 ', '받는 사람 이름과 메시지 (예: 철수 안녕)'], ['답장', '/답 ', '답장할 메시지'], ['주사위', '/주사위'], ['춤', '/춤'], ['인사', '/인사'], ['웃음', '/웃음'], ['박수', '/박수'], ['도발', '/도발']]]
     ];
     const el = $('cmdrow'); const tabBar = document.createElement('div'); tabBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:3px;margin-top:4px'; const body = document.createElement('div'); body.style.cssText = 'display:flex;flex-wrap:wrap;gap:3px;margin-top:4px';
-    const show = (k) => { body.innerHTML = ''; [...tabBar.children].forEach((b, j) => { b.style.outline = j === k ? '2px solid #ffd24a' : 'none'; }); for (const [t, cmd, ask] of TABS[k][1]) { const b = document.createElement('button'); b.className = 'sb'; b.style.cssText = 'white-space:nowrap;flex:0 0 auto;padding:6px 9px'; b.textContent = t; b.onclick = () => { if (cmd === '@loot') { lootMode = (lootMode + 1) % 3; localStorage.setItem('dpo-loot', lootMode); send({ t: 'loot', m: lootMode }); addLog('📦 자동 습득: ' + ['꺼짐', '물약·마법 이상 장비만', '전부'][lootMode] + ' (골드는 항상 자동)', '#aaddff'); return; } if (cmd === '@fate') { send({ t: 'fate' }); return; } if (cmd === '@duel') { send({ t: 'duel' }); return; } if (cmd === '@duelx') { send({ t: 'duelx' }); return; } if (cmd.startsWith('@lfg')) { const k = +cmd.slice(4); send({ t: 'lfg', k: k % 4, h: k >= 4 ? 1 : 0 }); return; } if (cmd.startsWith('@dg')) { const k = +cmd.slice(3); send({ t: 'dg', k: k % 4, h: k >= 4 ? 1 : 0 }); return; } if (cmd.startsWith('@cls')) { send({ t: 'cls', c: +cmd.slice(4) }); return; } if (ask) { const v = window.prompt(t + ': ' + ask); if (v === null || !v.trim()) return; send({ t: 'chat', text: cmd + v.trim() }); } else send({ t: 'chat', text: cmd }); }; body.appendChild(b); } };
+    const show = (k) => { body.innerHTML = ''; [...tabBar.children].forEach((b, j) => { b.style.outline = j === k ? '2px solid #ffd24a' : 'none'; }); for (const [t, cmd, ask] of TABS[k][1]) { const b = document.createElement('button'); b.className = 'sb'; b.style.cssText = 'white-space:nowrap;flex:0 0 auto;padding:6px 9px'; b.textContent = t; b.onclick = () => { if (cmd === '@ah') { send({ t: 'ah', k: 'open' }); return; } if (cmd === '@loot') { lootMode = (lootMode + 1) % 3; localStorage.setItem('dpo-loot', lootMode); send({ t: 'loot', m: lootMode }); addLog('📦 자동 습득: ' + ['꺼짐', '물약·마법 이상 장비만', '전부'][lootMode] + ' (골드는 항상 자동)', '#aaddff'); return; } if (cmd === '@fate') { send({ t: 'fate' }); return; } if (cmd === '@duel') { send({ t: 'duel' }); return; } if (cmd === '@duelx') { send({ t: 'duelx' }); return; } if (cmd.startsWith('@lfg')) { const k = +cmd.slice(4); send({ t: 'lfg', k: k % 4, h: k >= 4 ? 1 : 0 }); return; } if (cmd.startsWith('@dg')) { const k = +cmd.slice(3); send({ t: 'dg', k: k % 4, h: k >= 4 ? 1 : 0 }); return; } if (cmd.startsWith('@cls')) { send({ t: 'cls', c: +cmd.slice(4) }); return; } if (ask) { const v = window.prompt(t + ': ' + ask); if (v === null || !v.trim()) return; send({ t: 'chat', text: cmd + v.trim() }); } else send({ t: 'chat', text: cmd }); }; body.appendChild(b); } };
     TABS.forEach((tb, k) => { const b = document.createElement('button'); b.className = 'sb'; b.style.cssText = 'white-space:nowrap;flex:0 0 auto;padding:6px 9px'; b.textContent = tb[0]; b.onclick = () => show(k); tabBar.appendChild(b); });
     el.appendChild(tabBar); el.appendChild(body); show(0); }
   renderWp(); $('btnPet').onclick = () => send({ t: 'pet' }); $('btnMount').onclick = () => send({ t: 'mount' });

@@ -505,7 +505,7 @@ try { saves = Object.assign(Object.create(null), JSON.parse(fs.readFileSync(SAVE
 let saveTimer = null;
 function writeSaves() { saveTimer = null; const names = Object.keys(saves); if (names.length > MAX_SAVES) { names.sort((a, b) => saves[a].level - saves[b].level).slice(0, names.length - MAX_SAVES).forEach((n) => { if (![...players.values()].some((q) => q.name === n)) delete saves[n]; }); } try { fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true }); fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(saves)); fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE); } catch (e) { console.error('save failed', e.message); } }
 function savePlayer(p) {
-  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, skills: p.skills, quest: p.quest, ach: p.ach, stash: p.stash, wp: p.wp, mount: p.mount, daily: p.daily, rep: p.rep, rested: Math.round(p.rested), guild: p.guild, pet: p.pet, tal: p.tal, diff: p.diff, title: p.title, herbs: p.herbs, login: p.login, bank: p.bank | 0, stashX: p.stashX | 0, cls: p.cls | 0, ff: p.fateFree | 0, dgd: p.dgd, dgb: p.dgb, dw: p.dw | 0 }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
+  saves[p.name] = { level: p.level, xp: p.xp, gold: p.gold, inv: p.inv, equip: p.equip, stats: p.stats, skills: p.skills, quest: p.quest, ach: p.ach, stash: p.stash, wp: p.wp, mount: p.mount, daily: p.daily, rep: p.rep, rested: Math.round(p.rested), guild: p.guild, pet: p.pet, tal: p.tal, diff: p.diff, title: p.title, herbs: p.herbs, login: p.login, bank: p.bank | 0, stashX: p.stashX | 0, cls: p.cls | 0, ff: p.fateFree | 0, dgd: p.dgd, dgb: p.dgb, dw: p.dw | 0, ml: p.mail }; if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
   const data = JSON.stringify({ name: p.name, ...saves[p.name] }); send(p, { t: 'save', data, sig: signSave(data) });
 }
 
@@ -553,7 +553,7 @@ function createPlayer(ws, name, blob) {
   let s = saves[name]; const c = verifySave(blob, name);
   if (c && !s) s = c; // browser-held signed save is used only when the server has none (e.g. free hosting restarted); the server save is authoritative so an old blob cannot be replayed
   if (s) { s = sanitizeSave(s); }
-  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4, 5]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), stash: cleanStash(s && s.stash), wp: cleanWp(s && s.wp), wpTo: null, daily: cleanDaily(s && s.daily), login: cleanLogin(s && s.login), bank: s ? Math.max(0, Math.min(1e9, s.bank | 0)) : 0, cls: s ? Math.max(0, Math.min(4, s.cls | 0)) : 0, fateFree: s ? Math.max(0, Math.min(3, s.ff | 0)) : 0, dgb: [0, 1, 2, 3].map((i) => (s && Array.isArray(s.dgb) ? Math.max(0, Math.min(99999, s.dgb[i] | 0)) : 0)), dw: s ? Math.max(0, Math.min(999999, s.dw | 0)) : 0, dgd: s && s.dgd && typeof s.dgd === 'object' ? { d: Math.max(0, s.dgd.d | 0), m: (s.dgd.m | 0) & 15 } : { d: 0, m: 0 }, stashX: s ? Math.max(0, Math.min(5, s.stashX | 0)) : 0, herbs: s && s.herbs > 0 ? Math.min(9999, s.herbs | 0) : 0, title: s && typeof s.title === 'string' ? s.title.slice(0, 12) : '', diff: s && s.diff === 1 ? 1 : 0, tal: (s && Array.isArray(s.tal) ? s.tal : []).slice(0, 3).map((v) => (v === 1 || v === 2 ? v : 0)).concat([0, 0, 0]).slice(0, 3), pet: s && s.pet ? 1 : 0, petOn: false, pe: null, petCd: 0, guild: s && typeof s.guild === 'string' ? s.guild.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8) : '', rested: s && s.rested > 0 ? Math.min(1e7, +s.rested) : 0, rep: s && s.rep > 0 ? Math.min(1e7, s.rep | 0) : 0, mount: s && s.mount ? (s.mount === 2 ? 2 : 1) : 0, mounted: false, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
+  const p = { id: uid(), ws, name, x: TOWN.x + rnd() * 2 - 1, y: TOWN.y + 1.5 + rnd(), level: s ? s.level : 1, xp: s ? s.xp : 0, gold: s ? s.gold : 0, inv: s ? s.inv : ['hp', 'hp', 'hp', 'mp'].map((k) => { const po = genPotion(1); po.kind = k; po.name = k === 'hp' ? 'Healing Potion' : 'Mana Potion'; return po; }), equip: s ? s.equip : {}, stats: s && s.stats ? { str: s.stats.str | 0, dex: s.stats.dex | 0, vit: s.stats.vit | 0, ene: s.stats.ene | 0 } : { str: 0, dex: 0, vit: 0, ene: 0 }, token: crypto.randomBytes(8).toString('hex'), recall: 0, skills: (() => { const o = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }; if (s && s.skills) for (const k of [1, 2, 3, 4, 5]) o[k] = Math.max(1, Math.min(10, s.skills[k] | 0 || 1)); return o; })(), ach: cleanAch(s && s.ach), stash: cleanStash(s && s.stash), wp: cleanWp(s && s.wp), wpTo: null, daily: cleanDaily(s && s.daily), login: cleanLogin(s && s.login), bank: s ? Math.max(0, Math.min(1e9, s.bank | 0)) : 0, cls: s ? Math.max(0, Math.min(4, s.cls | 0)) : 0, fateFree: s ? Math.max(0, Math.min(3, s.ff | 0)) : 0, dgb: [0, 1, 2, 3].map((i) => (s && Array.isArray(s.dgb) ? Math.max(0, Math.min(99999, s.dgb[i] | 0)) : 0)), dw: s ? Math.max(0, Math.min(999999, s.dw | 0)) : 0, mail: cleanMail(s && s.ml), dgd: s && s.dgd && typeof s.dgd === 'object' ? { d: Math.max(0, s.dgd.d | 0), m: (s.dgd.m | 0) & 15 } : { d: 0, m: 0 }, stashX: s ? Math.max(0, Math.min(5, s.stashX | 0)) : 0, herbs: s && s.herbs > 0 ? Math.min(9999, s.herbs | 0) : 0, title: s && typeof s.title === 'string' ? s.title.slice(0, 12) : '', diff: s && s.diff === 1 ? 1 : 0, tal: (s && Array.isArray(s.tal) ? s.tal : []).slice(0, 3).map((v) => (v === 1 || v === 2 ? v : 0)).concat([0, 0, 0]).slice(0, 3), pet: s && s.pet ? 1 : 0, petOn: false, pe: null, petCd: 0, guild: s && typeof s.guild === 'string' ? s.guild.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 8) : '', rested: s && s.rested > 0 ? Math.min(1e7, +s.rested) : 0, rep: s && s.rep > 0 ? Math.min(1e7, s.rep | 0) : 0, mount: s && s.mount ? (s.mount === 2 ? 2 : 1) : 0, mounted: false, quest: s && s.quest ? { i: s.quest.i | 0, prog: s.quest.prog | 0 } : { i: 0, prog: 0 }, hp: 1, mp: 1, path: null, order: null, atkCd: 0, atk: 0, skillCd: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, dead: 0, face: 1, moving: false, repath: 0, regen: 0, dirty: true, msgCount: 0, hue: ri(0, 359) };
   recalc(p); p.hp = p.maxhp; p.mp = p.maxmp; return p;
 }
 function send(p, msg) { if (p.ws.readyState === 1) { const str = JSON.stringify(msg); stats.bytes += str.length; p.ws.send(str); } }
@@ -807,6 +807,53 @@ function hurtPlayer(p, raw, m) {
     p.hp = 0; p.dead = 3; p.order = null; p.path = null; if (p.fate) { p.fate = null; recalc(p); log(p, '🃏 쓰러져서 운명 카드의 효과가 사라졌습니다.', '#ff8855'); }
     const lost = Math.floor(p.gold * 0.1); p.gold -= lost; p.dirty = true;
     log(p, `${m.name}에게 쓰러졌습니다. (골드 -${lost})`, '#ff5555'); broadcastChat(null, `${p.name} 님이 ${m.name}에게 쓰러졌습니다.`);
+  }
+}
+// ---------- auction house + mailbox (🏪 tab) ----------
+const AH_FILE = path.join(__dirname, '..', 'data', 'auction.json'), AH_MAX = 60, AH_PER = 5, AH_HOURS = 24, MAIL_MAX = 40;
+let ah = [], ahTimer = null;
+try { ah = (JSON.parse(fs.readFileSync(AH_FILE, 'utf8')) || []).map((e) => ({ id: uid(), seller: String(e.seller || '?').slice(0, 14), item: sanitizeItem(e.item), price: Math.max(1, Math.min(1e7, e.price | 0)), exp: +e.exp || 0 })).filter((e) => e.item).slice(0, AH_MAX); } catch (e) { ah = []; }
+function writeAh() { if (ahTimer) return; ahTimer = setTimeout(() => { ahTimer = null; try { fs.mkdirSync(path.dirname(AH_FILE), { recursive: true }); fs.writeFileSync(AH_FILE + '.tmp', JSON.stringify(ah.map((e) => ({ seller: e.seller, item: e.item, price: e.price, exp: e.exp })))); fs.renameSync(AH_FILE + '.tmp', AH_FILE); } catch (e) { console.error('ah save failed', e.message); } }, 1000); }
+function cleanMail(a) { return (Array.isArray(a) ? a : []).slice(0, MAIL_MAX).map((m) => m && typeof m === 'object' ? { f: String(m.f || '?').slice(0, 20), g: Math.max(0, Math.min(1e9, m.g | 0)), it: m.it ? sanitizeItem(m.it) : null } : null).filter((m) => m && (m.g > 0 || m.it)); }
+function addMail(name, m) {
+  const q = [...players.values()].find((x) => x.name === name);
+  if (q) { if (q.mail.length < MAIL_MAX) q.mail.push(m); q.dirty = true; savePlayer(q); log(q, `📬 새 우편이 도착했습니다. (${m.f})`, '#ffd24a'); return; }
+  const sv = saves[name]; if (!sv) return;
+  sv.ml = cleanMail(sv.ml); if (sv.ml.length < MAIL_MAX) sv.ml.push(m); if (!saveTimer) saveTimer = setTimeout(writeSaves, 1000);
+}
+function ahView(p) {
+  const now = Date.now();
+  send(p, { t: 'ah', gold: p.gold, list: ah.map((e) => ({ id: e.id, s: e.seller, it: e.item, pr: e.price, h: Math.max(0, Math.ceil((e.exp - now) / 3600000)) })), mail: p.mail.map((m, i) => ({ i, f: m.f, g: m.g, it: m.it })), inv: p.inv.map((it, i) => ({ i, it })) });
+}
+function ahCmd(p, msg) {
+  if (!inTown(p) || p.dead) return log(p, '경매장과 우편함은 마을 안에서만 쓸 수 있습니다.', '#ff8855');
+  const k = msg.k;
+  if (k === 'open') return ahView(p);
+  if (k === 'list') {
+    const it = p.inv[msg.i | 0], price = Math.floor(+msg.price);
+    if (!it) return; if (!Number.isFinite(price) || price < 1 || price > 1e7) return log(p, '가격은 1~10,000,000 골드입니다.', '#ff8855');
+    if (ah.length >= AH_MAX) return log(p, '경매장이 가득 찼습니다.', '#ff8855');
+    if (ah.filter((e) => e.seller === p.name).length >= AH_PER) return log(p, `한 번에 ${AH_PER}개까지만 등록할 수 있습니다.`, '#ff8855');
+    p.inv.splice(msg.i | 0, 1); ah.push({ id: uid(), seller: p.name, item: it, price, exp: Date.now() + AH_HOURS * 3600000 }); writeAh();
+    log(p, `🏪 ${it.name} 을(를) ${price}G에 등록했습니다. (${AH_HOURS}시간, 판매 수수료 5%)`, '#ffd24a'); sendInv(p); savePlayer(p); return ahView(p);
+  }
+  if (k === 'buy') {
+    const e = ah.find((x) => x.id === (msg.id | 0)); if (!e) { log(p, '이미 팔렸거나 사라진 물건입니다.', '#ff8855'); return ahView(p); }
+    if (e.seller === p.name) return log(p, '내 물건은 살 수 없습니다. (취소는 [회수] 버튼)', '#ff8855');
+    if (p.gold < e.price) return log(p, '골드가 부족합니다.', '#ff8855');
+    if (p.inv.length >= INV_MAX) return log(p, '가방이 가득 찼습니다.', '#ff8855');
+    ah.splice(ah.indexOf(e), 1); writeAh(); p.gold -= e.price; p.inv.push(e.item); p.dirty = true;
+    addMail(e.seller, { f: '경매장 판매', g: Math.floor(e.price * 0.95), it: null });
+    log(p, `🏪 ${e.item.name} 구매 완료 (-${e.price}G)`, rarityColor(e.item.rarity)); sendInv(p); savePlayer(p); return ahView(p);
+  }
+  if (k === 'cancel') {
+    const e = ah.find((x) => x.id === (msg.id | 0) && x.seller === p.name); if (!e) return ahView(p);
+    ah.splice(ah.indexOf(e), 1); writeAh(); addMail(p.name, { f: '경매장 회수', g: 0, it: e.item }); return ahView(p);
+  }
+  if (k === 'mail') {
+    const idxs = msg.i === -1 ? p.mail.map((_, i) => i) : [msg.i | 0]; let got = 0;
+    for (const i of idxs.sort((a, b) => b - a)) { const m = p.mail[i]; if (!m) continue; if (m.it && p.inv.length >= INV_MAX) { log(p, '가방이 가득 차서 아이템 우편은 받을 수 없습니다.', '#ff8855'); continue; } if (m.g) { p.gold = Math.min(1e9, p.gold + m.g); log(p, `📬 ${m.f}: ${m.g} 골드를 받았습니다.`, '#ffd24a'); } if (m.it) { p.inv.push(m.it); log(p, `📬 ${m.f}: ${m.it.name} 획득`, rarityColor(m.it.rarity)); } p.mail.splice(i, 1); got++; }
+    if (got) { p.dirty = true; sendInv(p); savePlayer(p); } return ahView(p);
   }
 }
 // ---------- PvP duel (button: 결투 신청/수락, 포기) ----------
@@ -1103,6 +1150,7 @@ function enterDungeon(p, ti, hard) {
 }
 setInterval(() => {
   const now = Date.now();
+  for (let i = ah.length - 1; i >= 0; i--) if (ah[i].exp < now) { const e = ah.splice(i, 1)[0]; addMail(e.seller, { f: '경매장 기간 만료', g: 0, it: e.item }); writeAh(); }
   for (const p of players.values()) { if (p.duel) { const q = duelOf(p); if (!q || !q.duel || p.dead || q.dead || dist(p, q) > 24 || now - p.duel.t > DUEL_MAX_SEC * 1000) { if (q && q.duel && !q.dead && p.dead) endDuel(p, q); else if (!q || !q.duel) { p.duel = null; } else if (p.id < q.id) endDuel(p, null, '(무승부)'); } } if (p.duelReq && now > p.duelReq.until) p.duelReq = null; }
   for (let sl = 0; sl < DGN; sl++) {
     const inst = dgInst[sl]; if (!inst) continue;
@@ -1353,7 +1401,7 @@ wss.on('connection', (ws) => {
       if (players.size >= MAX_PLAYERS) return ws.send(JSON.stringify({ t: 'err', text: '서버가 가득 찼습니다. 잠시 후 다시 시도하세요.' }));
       p = createPlayer(ws, name, msg.save); players.set(p.id, p);
       send(p, { t: 'init', achDefs: ACH.map((x) => ({ id: x.id, n: x.n, d: x.d, g: x.g })), token: p.token, id: p.id, w: W, h: H, wh: WH, dgp: DGP, dgn: DGN, dgs: DGS.map((d) => ({ n: d.n, req: d.req, zone: d.zone, d: d.d })), map: mapString, town: { x: TOWN.x, y: TOWN.y, r: TOWN_R } });
-      dailyLogin(p); checkAch(p); sendInv(p); savePlayer(p); log(p, `${name} 님, 환영합니다. 마을 밖으로 나가 몬스터를 처치하세요.`, '#aaddff');
+      dailyLogin(p); checkAch(p); sendInv(p); savePlayer(p); log(p, `${name} 님, 환영합니다. 마을 밖으로 나가 몬스터를 처치하세요.`, '#aaddff'); if (p.mail.length) log(p, `📬 우편 ${p.mail.length}통이 있습니다. (🏪 경매장 탭)`, '#ffd24a');
       broadcastChat(null, `${name} 님이 접속했습니다. (온라인 ${players.size}명)`);
       return;
     }
@@ -1361,6 +1409,7 @@ wss.on('connection', (ws) => {
     switch (msg.t) {
       case 'move': if (num(msg.x) && num(msg.y)) { p.order = { t: 'move' }; p.path = findPath(p.x, p.y, clamp(msg.x, 0, W), clamp(msg.y, 0, H)); } break;
       case 'duel': duelCmd(p); break;
+      case 'ah': if (msg && typeof msg === 'object') ahCmd(p, msg); break;
       case 'loot': { const m = msg.m | 0; p.autoLoot = m >= 0 && m <= 2 ? m : 0; break; }
       case 'duelx': if (p.duel) { const q = duelOf(p); endDuel(p, q, ''); } break;
       case 'attack': if (monsters.has(msg.id) || (p.duel && p.duel.id === msg.id)) { p.order = { t: 'attack', id: msg.id }; p.path = null; p.repath = 0; } break;
