@@ -13,6 +13,7 @@
   canvas#game { touch-action:none; display:block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><path d='M2 2 L2 14 L5.5 11 L8 17 L10 16 L7.5 10.5 L12 10 Z' fill='%23d8b45a' stroke='black'/></svg>") 2 2, auto; }
   #hud { position:fixed; inset:0; pointer-events:none; }
   #hud > * { pointer-events:auto; }
+  #chatbox, #top, #target, #banner { pointer-events:none; } #chatin { pointer-events:auto; }
   .orb { position:absolute; bottom:8px; width:110px; height:110px; border-radius:50%; border:4px solid #3a2a16; background:#0a0605; overflow:hidden; box-shadow:0 0 12px #000, inset 0 0 14px #000; }
   .orb .fill { position:absolute; left:0; right:0; bottom:0; height:100%; transition:height .12s; }
   .orb span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:13px; text-shadow:1px 1px 2px #000; font-weight:bold; }
@@ -57,7 +58,7 @@
   #login button { background:#3a1410; border:2px solid #8a2a20; color:#ffd9a0; padding:10px 40px; font:inherit; font-size:18px; cursor:pointer; }
   #login button:hover { background:#5a1c14; }
   #err { color:#ff6a5a; min-height:18px; }
-  .help { position:absolute; left:50%; top:40px; transform:translateX(-50%); font-size:12px; color:#a89870; text-shadow:1px 1px 2px #000; text-align:center; pointer-events:none; }
+  .help { position:absolute; left:50%; bottom:6px; top:auto; transform:translateX(-50%); font-size:12px; color:#a89870; text-shadow:1px 1px 2px #000; text-align:center; pointer-events:none; }
   /* touch / small screens */
   body.touch .help { display:none; }
   body.touch .orb { width:76px; height:76px; bottom:4px; border-width:3px; }
@@ -74,7 +75,7 @@
   body.touch #xp { left:84px; right:84px; width:auto; transform:none; bottom:58px; }
   body.touch #top { font-size:11px; top:4px; left:4px; }
   body.touch #target { width:150px; font-size:11px; top:40px; left:4px; transform:none; text-align:left; }
-  body.touch #log { left:4px; bottom:auto; top:76px; width:55%; font-size:11px; }
+  body.touch #log { left:4px; bottom:auto; top:128px; width:50%; font-size:11px; }
   body.touch #chatbox { left:4px; bottom:84px; width:58%; }
   body.touch #chatlog { height:54px; font-size:10px; }
   body.touch #chatin { font-size:16px; }
@@ -96,7 +97,7 @@
 <body>
 <div id="stage"><canvas id="game" width="480" height="270"></canvas></div>
 <div id="hud">
-  <div id="top"></div><div id="banner"></div><div id="hint" style="position:absolute;top:110px;left:50%;transform:translateX(-50%);max-width:86%;background:#1a1208ee;border:2px solid #d8b45a;color:#ffe9b0;padding:8px 12px;font-size:14px;text-align:center;opacity:0;transition:opacity .5s;pointer-events:none;z-index:20"></div>
+  <div id="top"></div><div id="banner"></div><div id="hint" style="position:absolute;top:auto;bottom:min(200px,26vh);left:50%;transform:translateX(-50%);max-width:86%;background:#1a1208cc;border:2px solid #d8b45a;color:#ffe9b0;padding:8px 12px;font-size:14px;text-align:center;opacity:0;transition:opacity .5s;pointer-events:none;z-index:20"></div>
   <div id="target"><div id="tname"></div><div class="b"><div id="thp"></div></div></div>
   <div class="help" id="help">좌클릭: 이동/공격/줍기 · 우클릭 또는 1~3: 스킬 · 4/5: 포션 · I: 인벤토리 · Enter: 채팅</div>
   <div id="log"></div>
