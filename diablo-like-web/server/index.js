@@ -914,7 +914,7 @@ function killMonster(m, p) {
 }
 function addDrop(x, y, item) {
   if (solid(x, y)) { x = Math.floor(x) + .5; y = Math.floor(y) + .5; }
-  const d = { id: item.id, x, y, item, ttl: 120 }; drops.set(d.id, d);
+  const d = { id: item.id, x, y, item, ttl: 120 }; drops.set(d.id, d); return d;
 }
 
 // ---------- skills ----------
@@ -1037,6 +1037,10 @@ function dgClose(sl) {
 function dgSpawn(inst) {
   const hb = inst.hard ? 6 : 0, D0 = DGS[inst.ti], D = { ...D0, base: D0.base + hb, bossLvl: D0.bossLvl + hb }, L = DGLAY[inst.slot], pool = L.cells.filter((c) => c.d >= 9 && Math.hypot(L.ox + c.x + .5 - L.boss.x, L.oy + c.y + .5 - L.boss.y) > 6);
   for (let i = 0; i < D.count && pool.length; i++) { const c = pick(pool), m = spawnMonster({ x: L.ox + c.x + .5, y: L.oy + c.y + .5 }, pick(D.mon), 0, false, D.base + ri(0, 2)); if (D.frost && !m.elite && rnd() < 0.35) m.affix = 'frost'; m.pack = true; }
+  const loot = L.cells.filter((c) => c.d >= 6);
+  for (let i = 0; i < 7 && loot.length; i++) { const c = pick(loot), g = D.base * ri(20, 40); addDrop(L.ox + c.x + .5, L.oy + c.y + .5, { id: uid(), type: 'gold', amt: g, name: g + ' 골드', rarity: 'normal' }).ttl = 1500; }
+  for (let i = 0; i < 2 && loot.length; i++) { const c = pick(loot); addDrop(L.ox + c.x + .5, L.oy + c.y + .5, genPotion(D.base)).ttl = 1500; }
+  { const far = loot.filter((c) => c.d > L.maxd * 0.7); if (far.length) { const c = pick(far); addDrop(L.ox + c.x + .5, L.oy + c.y + .5, genItem(D.base, 'rare', false, 30)).ttl = 1500; } }
   const b = spawnMonster(L.boss, 'boss', D.bossV, false, D.bossLvl); b.pack = true; inst.boss = b.id;
   const near = L.cells.filter((c) => { const d = Math.hypot(L.ox + c.x + .5 - L.boss.x, L.oy + c.y + .5 - L.boss.y); return d > 2 && d < 5; });
   for (let i = 0; i < 4 && near.length; i++) { const c = pick(near), g = spawnMonster({ x: L.ox + c.x + .5, y: L.oy + c.y + .5 }, pick(D.mon), 0, true, D.base + 3); g.pack = true; }
