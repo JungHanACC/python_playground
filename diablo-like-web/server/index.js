@@ -1151,6 +1151,15 @@ function stepPlayer(p) {
   p.regen += DT;
   if (p.regen >= 1) { p.regen = 0; const f = inTown(p) ? 0.12 : 0.015 * (p.cls === 4 ? 2.5 : 1); p.hp = Math.min(p.maxhp, p.hp + Math.ceil(p.maxhp * f)); p.mp = Math.min(p.maxmp, p.mp + Math.ceil(p.maxmp * (inTown(p) ? 0.12 : 0.05 * (p.cls === 2 ? 2 : 1)))); }
   for (const d of drops.values()) if (d.item.type === 'gold' && Math.abs(d.x - p.x) < 1.3 && Math.abs(d.y - p.y) < 1.3) pickUp(p, d);
+  if (p.autoLoot && !p.dead && !p.trade && ((p.lootT = (p.lootT || 0) - DT) <= 0)) {
+    p.lootT = 0.3;
+    for (const d of drops.values()) {
+      if (d.item.type === 'gold' || Math.abs(d.x - p.x) > 1.6 || Math.abs(d.y - p.y) > 1.6) continue;
+      if (p.autoLoot === 1 && !(d.item.type === 'potion' || d.item.rarity === 'magic' || d.item.rarity === 'rare' || d.item.rarity === 'unique' || d.item.set)) continue;
+      if (p.inv.length >= INV_MAX) { if (Date.now() - (p.lootFull || 0) > 8000) { p.lootFull = Date.now(); log(p, '🎒 가방이 가득 차서 자동 습득을 못 합니다.', '#ff8855'); } break; }
+      pickUp(p, d); break;
+    }
+  }
   const o = p.order; p.moving = false;
   let goal = null, reach = 0.2;
   if (o) {
@@ -1352,6 +1361,7 @@ wss.on('connection', (ws) => {
     switch (msg.t) {
       case 'move': if (num(msg.x) && num(msg.y)) { p.order = { t: 'move' }; p.path = findPath(p.x, p.y, clamp(msg.x, 0, W), clamp(msg.y, 0, H)); } break;
       case 'duel': duelCmd(p); break;
+      case 'loot': { const m = msg.m | 0; p.autoLoot = m >= 0 && m <= 2 ? m : 0; break; }
       case 'duelx': if (p.duel) { const q = duelOf(p); endDuel(p, q, ''); } break;
       case 'attack': if (monsters.has(msg.id) || (p.duel && p.duel.id === msg.id)) { p.order = { t: 'attack', id: msg.id }; p.path = null; p.repath = 0; } break;
       case 'pickup': if (drops.has(msg.id)) { p.order = { t: 'pickup', id: msg.id }; p.path = null; } break;
